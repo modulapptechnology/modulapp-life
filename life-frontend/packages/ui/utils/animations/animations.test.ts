@@ -1,5 +1,5 @@
 import { Animated } from 'react-native';
-import { animateTo, animationDurations, springTo, sweep  } from './animations';
+import { animateTo, animationDurations, springTo, sweep } from './animations';
 
 // Las animaciones usan temporizadores: se simulan y se descartan para que no sigan tras terminar la prueba.
 beforeEach(() => jest.useFakeTimers());
@@ -48,8 +48,6 @@ describe('springTo', () => {
     );
   });
 });
-
-
 
 describe('sweep', () => {
   it('recorre la barra de 0 a 1 en bucle con la duración del cargador', () => {
