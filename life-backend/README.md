@@ -825,7 +825,7 @@ El `.gitignore` excluye `bin/`, `obj/`, los archivos de entorno, los secretos y 
 
 ## Reglas y estándares de desarrollo
 
-Referencia para desarrollar, mantener y modificar el backend (.NET 10, C#, SQL Server y Entity Framework Core). Las reglas generales (puntos 1 a 5 y 7 a 9) son las mismas que las del README del frontend; las específicas de cada tecnología están en el punto 6.
+Referencia para desarrollar, mantener y modificar el backend (.NET 10, C#, PostgreSQL y Entity Framework Core). Las reglas generales (puntos 1 a 5 y 7 a 9) son las mismas que las del README del frontend; las específicas de cada tecnología están en el punto 6.
 
 ### 1. Regla del desarrollador
 
