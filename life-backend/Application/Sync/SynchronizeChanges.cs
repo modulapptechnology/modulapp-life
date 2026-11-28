@@ -35,7 +35,7 @@ public sealed class SynchronizeChanges(
         var changes = await ListChangesAsync(context, after, pageSize, cancellationToken);
         var hasMore = changes.Count > pageSize;
         var page = changes.Take(pageSize).ToList();
-        var nextCursor = page.Count > 0 ? page[^1].RowVersion : after;
+        var nextCursor = page.Count > 0 ? page[^1].SyncVersion : after;
 
         return new SyncResponse(results, page, SyncCursor.Format(nextCursor), hasMore);
     }
@@ -110,7 +110,7 @@ public sealed class SynchronizeChanges(
 
     private async Task<List<SyncChange>> ListChangesAsync(
         SyncContext context,
-        byte[] after,
+        long after,
         int pageSize,
         CancellationToken cancellationToken)
     {
@@ -121,7 +121,7 @@ public sealed class SynchronizeChanges(
             changes.AddRange(await handler.ListChangesAsync(context, after, pageSize + 1, cancellationToken));
         }
 
-        return changes.OrderBy(change => change.RowVersion, SyncCursor.Comparer).ToList();
+        return changes.OrderBy(change => change.SyncVersion).ToList();
     }
 
     private static SyncOperationResult ToResult(SyncOperationLog entry)

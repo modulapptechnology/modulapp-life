@@ -1,3 +1,4 @@
+using Life.Application.Common;
 using Life.Application.Workspaces;
 using Life.Domain.Workspaces;
 
@@ -61,6 +62,6 @@ public sealed class InMemoryWorkspaceRepository : IWorkspaceRepository
                 workspace.Type,
                 workspace.Status,
                 member.Role,
-                workspace.RowVersion);
+                RowVersionToken.Format(workspace.RowVersion));
     }
 }

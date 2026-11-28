@@ -1,6 +1,6 @@
-using System.Collections;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Life.Application.Common;
 using Life.Application.Sync;
 using Life.Domain.Workspaces;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +27,7 @@ public sealed class WorkspaceSyncHandler(LifeDbContext context) : ISyncEntityHan
 
     public async Task<IReadOnlyList<SyncChange>> ListChangesAsync(
         SyncContext syncContext,
-        byte[] after,
+        long after,
         int limit,
         CancellationToken cancellationToken = default)
     {
@@ -35,8 +35,8 @@ public sealed class WorkspaceSyncHandler(LifeDbContext context) : ISyncEntityHan
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Where(workspace => workspace.Id == syncContext.WorkspaceId
-                && StructuralComparisons.StructuralComparer.Compare(workspace.RowVersion, after) > 0)
-            .OrderBy(workspace => workspace.RowVersion)
+                && workspace.SyncVersion > after)
+            .OrderBy(workspace => workspace.SyncVersion)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
@@ -44,7 +44,8 @@ public sealed class WorkspaceSyncHandler(LifeDbContext context) : ISyncEntityHan
             WorkspaceEntityType,
             workspace.Id,
             workspace.IsDeleted,
-            workspace.RowVersion,
+            RowVersionToken.Format(workspace.RowVersion),
+            workspace.SyncVersion,
             workspace.IsDeleted ? null : ToData(workspace)));
     }
 

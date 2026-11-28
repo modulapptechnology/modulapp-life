@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Life.Application.Common;
 using Life.Application.Workspaces;
 using Life.Domain.Workspaces;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +62,6 @@ public sealed class WorkspaceRepository(LifeDbContext context) : IWorkspaceRepos
             workspace.Type,
             workspace.Status,
             workspace.Members.First(member => member.UserId == userId).Role,
-            workspace.RowVersion);
+            RowVersionToken.Format(workspace.RowVersion));
     }
 }

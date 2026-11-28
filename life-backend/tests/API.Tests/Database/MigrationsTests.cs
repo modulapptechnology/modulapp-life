@@ -1,3 +1,4 @@
+using Life.Domain.Common;
 using Life.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -49,5 +50,20 @@ public class MigrationsTests
         var script = migrator.GenerateScript();
 
         Assert.DoesNotContain(sqlServerType, script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GenerateScript_WhenAnEntityInheritsTheBase_CreatesItsSyncVersionTrigger()
+    {
+        using var context = CreateContext();
+        var tables = context.Model.GetEntityTypes()
+            .Where(entityType => typeof(BaseEntity).IsAssignableFrom(entityType.ClrType))
+            .Select(entityType => entityType.GetTableName()!);
+
+        var script = context.GetService<IMigrator>().GenerateScript();
+
+        Assert.DoesNotContain(
+            tables,
+            table => !script.Contains($"CREATE TRIGGER \"TR_{table}_SyncVersion\"", StringComparison.Ordinal));
     }
 }

@@ -4,7 +4,7 @@ namespace Life.Application.Tests.Workspaces;
 
 public class UpdateWorkspaceRequestValidatorTests
 {
-    private static readonly byte[] _version = [1, 2, 3, 4, 5, 6, 7, 8];
+    private const string _version = "AAAAKg==";
 
     private readonly UpdateWorkspaceRequestValidator _validator = new();
 
@@ -78,7 +78,7 @@ public class UpdateWorkspaceRequestValidatorTests
     [Fact]
     public void Validate_WithoutVersion_FailsOnTheRowVersion()
     {
-        var request = new UpdateWorkspaceRequest("Home", null, []);
+        var request = new UpdateWorkspaceRequest("Home", null, string.Empty);
 
         var result = _validator.Validate(request);
 

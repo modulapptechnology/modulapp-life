@@ -36,7 +36,9 @@ public static class BaseEntityModelBuilderExtensions
             builder.Property(entity => entity.CreatedAt).IsRequired();
             builder.Property(entity => entity.UpdatedAt).IsRequired();
             builder.Property(entity => entity.IsDeleted).IsRequired();
+            // En PostgreSQL una versión de fila uint se mapea a la columna de sistema xmin.
             builder.Property(entity => entity.RowVersion).IsRowVersion();
+            builder.Property(entity => entity.SyncVersion).ValueGeneratedOnAddOrUpdate();
             builder.HasQueryFilter(entity => !entity.IsDeleted);
         });
     }

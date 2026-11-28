@@ -12,7 +12,9 @@ public class UpdateWorkspaceTests
 
     private static readonly Guid _workspaceId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
-    private static readonly byte[] _version = [1, 2, 3, 4, 5, 6, 7, 8];
+    private const uint _version = 42;
+
+    private static readonly string _token = RowVersionToken.Format(_version);
 
     private readonly IWorkspaceRepository _workspaces = Substitute.For<IWorkspaceRepository>();
 
@@ -37,7 +39,7 @@ public class UpdateWorkspaceTests
             WorkspaceType.Personal,
             WorkspaceStatus.Active,
             WorkspaceRole.Admin,
-            [8, 7, 6, 5, 4, 3, 2, 1]);
+            RowVersionToken.Format(43));
     }
 
     private UpdateWorkspace CreateSut(Workspace? stored, IUnitOfWork? unitOfWork = null)
@@ -57,7 +59,7 @@ public class UpdateWorkspaceTests
         var result = await sut.ExecuteAsync(
             _userId,
             _workspaceId,
-            new UpdateWorkspaceRequest("  Casa  ", "  Tareas  ", _version));
+            new UpdateWorkspaceRequest("  Casa  ", "  Tareas  ", _token));
 
         Assert.Equal(
             (WorkspaceChangeOutcome.Succeeded, "Casa", "Tareas"),
@@ -72,7 +74,7 @@ public class UpdateWorkspaceTests
         var result = await sut.ExecuteAsync(
             _userId,
             _workspaceId,
-            new UpdateWorkspaceRequest("Casa", null, _version));
+            new UpdateWorkspaceRequest("Casa", null, _token));
 
         Assert.Equal(NewSummary().RowVersion, result.Workspace?.RowVersion);
     }
@@ -86,7 +88,7 @@ public class UpdateWorkspaceTests
         var stored = NewWorkspace();
         var sut = CreateSut(stored);
 
-        await sut.ExecuteAsync(_userId, _workspaceId, new UpdateWorkspaceRequest("Casa", description, _version));
+        await sut.ExecuteAsync(_userId, _workspaceId, new UpdateWorkspaceRequest("Casa", description, _token));
 
         Assert.Null(stored.Description);
     }
@@ -100,7 +102,7 @@ public class UpdateWorkspaceTests
         var result = await sut.ExecuteAsync(
             _userId,
             _workspaceId,
-            new UpdateWorkspaceRequest("Casa", "Tareas", [9, 9, 9, 9, 9, 9, 9, 9]));
+            new UpdateWorkspaceRequest("Casa", "Tareas", RowVersionToken.Format(41)));
 
         Assert.Equal(
             (WorkspaceChangeOutcome.VersionConflict, "Home", "Old"),
@@ -120,7 +122,7 @@ public class UpdateWorkspaceTests
         var result = await sut.ExecuteAsync(
             _userId,
             _workspaceId,
-            new UpdateWorkspaceRequest("Casa", null, _version));
+            new UpdateWorkspaceRequest("Casa", null, _token));
 
         Assert.Equal(WorkspaceChangeOutcome.VersionConflict, result.Outcome);
     }
@@ -134,7 +136,7 @@ public class UpdateWorkspaceTests
         var result = await sut.ExecuteAsync(
             _userId,
             _workspaceId,
-            new UpdateWorkspaceRequest("Casa", null, _version));
+            new UpdateWorkspaceRequest("Casa", null, _token));
 
         Assert.Equal((WorkspaceChangeOutcome.Archived, "Home"), (result.Outcome, stored.Name));
     }
@@ -147,7 +149,7 @@ public class UpdateWorkspaceTests
         var result = await sut.ExecuteAsync(
             _userId,
             _workspaceId,
-            new UpdateWorkspaceRequest("Casa", null, _version));
+            new UpdateWorkspaceRequest("Casa", null, _token));
 
         Assert.Equal((WorkspaceChangeOutcome.NotFound, null), (result.Outcome, result.Workspace));
     }

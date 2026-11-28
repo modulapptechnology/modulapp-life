@@ -10,4 +10,4 @@ public sealed record WorkspaceSummaryResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter<WorkspaceType>))] WorkspaceType Type,
     [property: JsonConverter(typeof(JsonStringEnumConverter<WorkspaceStatus>))] WorkspaceStatus Status,
     [property: JsonConverter(typeof(JsonStringEnumConverter<WorkspaceRole>))] WorkspaceRole Role,
-    byte[] RowVersion);
+    string RowVersion);

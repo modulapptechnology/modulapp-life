@@ -13,11 +13,11 @@ public class SynchronizeChangesTests
 
     private static readonly Guid _workspaceId = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
-    private static readonly byte[] _versionOne = [0, 0, 0, 0, 0, 0, 0, 1];
+    private const long _versionOne = 1;
 
-    private static readonly byte[] _versionTwo = [0, 0, 0, 0, 0, 0, 0, 2];
+    private const long _versionTwo = 2;
 
-    private static readonly byte[] _versionThree = [0, 0, 0, 0, 0, 0, 0, 3];
+    private const long _versionThree = 3;
 
     private readonly FakeSyncOperationLog _log = new();
 
@@ -29,7 +29,7 @@ public class SynchronizeChangesTests
             .Returns(SyncApplyResult.Applied());
         handler.ListChangesAsync(
                 Arg.Any<SyncContext>(),
-                Arg.Any<byte[]>(),
+                Arg.Any<long>(),
                 Arg.Any<int>(),
                 Arg.Any<CancellationToken>())
             .Returns(changes);
@@ -37,12 +37,13 @@ public class SynchronizeChangesTests
         return handler;
     }
 
-    private static SyncChange NewChange(string entityType, byte[] version, bool isDeleted = false)
+    private static SyncChange NewChange(string entityType, long version, bool isDeleted = false)
     {
         return new SyncChange(
             entityType,
             Guid.NewGuid(),
             isDeleted,
+            RowVersionToken.Format((uint)version),
             version,
             isDeleted ? null : JsonSerializer.SerializeToElement(new { title = "A" }));
     }
@@ -236,7 +237,7 @@ public class SynchronizeChangesTests
 
         await handler.Received(1).ListChangesAsync(
             new SyncContext(_workspaceId, _userId),
-            Arg.Is<byte[]>(after => after.SequenceEqual(_versionTwo)),
+            _versionTwo,
             11,
             Arg.Any<CancellationToken>());
     }
@@ -268,7 +269,7 @@ public class SynchronizeChangesTests
 
         Assert.Equal(
             [_versionOne, _versionTwo],
-            response.Changes.Select(change => change.RowVersion));
+            response.Changes.Select(change => change.SyncVersion));
         Assert.Equal(SyncCursor.Format(_versionTwo), response.NextCursor);
         Assert.True(response.HasMore);
     }

@@ -32,7 +32,7 @@ public sealed class UpdateWorkspace(IWorkspaceRepository workspaces, IUnitOfWork
                         return WorkspaceChangeOutcome.Archived;
                     }
 
-                    if (!request.RowVersion.SequenceEqual(workspace.RowVersion))
+                    if (request.RowVersion != RowVersionToken.Format(workspace.RowVersion))
                     {
                         return WorkspaceChangeOutcome.VersionConflict;
                     }

@@ -15,7 +15,7 @@ public class WorkspaceQueryAndEditTests(ApiFactory api)
 {
     private const string _route = "/api/v1/Workspaces";
 
-    private static readonly byte[] _version = [1, 2, 3, 4, 5, 6, 7, 8];
+    private const uint _version = 42;
 
     private readonly Guid _ownerId = Guid.NewGuid();
 
@@ -75,9 +75,9 @@ public class WorkspaceQueryAndEditTests(ApiFactory api)
         return client;
     }
 
-    private static object Edit(string name, byte[]? version = null)
+    private static object Edit(string name, string? version = null)
     {
-        return new { name, description = "Updated", rowVersion = version ?? _version };
+        return new { name, description = "Updated", rowVersion = version ?? RowVersionToken.Format(_version) };
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class WorkspaceQueryAndEditTests(ApiFactory api)
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = document.RootElement;
         Assert.Equal(
-            (HttpStatusCode.OK, "Home", "Member", Convert.ToBase64String(_version)),
+            (HttpStatusCode.OK, "Home", "Member", RowVersionToken.Format(_version)),
             (
                 response.StatusCode,
                 root.GetProperty("name").GetString(),
@@ -194,7 +194,7 @@ public class WorkspaceQueryAndEditTests(ApiFactory api)
         var id = AddWorkspace("Home");
         var client = CreateClient(_adminId);
 
-        var response = await client.PutAsJsonAsync($"{_route}/{id}", Edit("Casa", [9, 9, 9, 9, 9, 9, 9, 9]));
+        var response = await client.PutAsJsonAsync($"{_route}/{id}", Edit("Casa", RowVersionToken.Format(41)));
 
         Assert.Equal(
             (HttpStatusCode.Conflict, "Home"),

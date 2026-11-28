@@ -23,7 +23,7 @@ public class UserConfigurationTests
         var entityType = GetEntityType<User>(context);
 
         Assert.Equal(
-            (true, typeof(Guid), true, "bytea"),
+            (true, typeof(Guid), true, "xid"),
             (typeof(BaseEntity).IsAssignableFrom(entityType.ClrType),
                 entityType.FindPrimaryKey()!.Properties.Single().ClrType,
                 entityType.GetDeclaredQueryFilters().Count > 0,

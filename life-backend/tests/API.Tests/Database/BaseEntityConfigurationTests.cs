@@ -44,8 +44,20 @@ public class BaseEntityConfigurationTests
         var rowVersion = GetItemEntityType(context).FindProperty("RowVersion")!;
 
         Assert.Equal(
-            (true, ValueGenerated.OnAddOrUpdate, "bytea"),
+            (true, ValueGenerated.OnAddOrUpdate, "xid"),
             (rowVersion.IsConcurrencyToken, rowVersion.ValueGenerated, rowVersion.GetColumnType()));
+    }
+
+    [Fact]
+    public void Model_WhenAnEntityInheritsTheBase_GetsTheSyncVersionFromTheDatabaseOutsideConcurrency()
+    {
+        using var context = SampleDbContext.Create();
+
+        var syncVersion = GetItemEntityType(context).FindProperty("SyncVersion")!;
+
+        Assert.Equal(
+            (false, ValueGenerated.OnAddOrUpdate, "bigint"),
+            (syncVersion.IsConcurrencyToken, syncVersion.ValueGenerated, syncVersion.GetColumnType()));
     }
 
     [Fact]

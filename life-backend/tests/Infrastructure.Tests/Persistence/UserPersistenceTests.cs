@@ -37,18 +37,35 @@ public class UserPersistenceTests(MigratedDatabaseFixture database)
         await using var writer = database.CreateContext();
         writer.Users.Add(user);
         await writer.SaveChangesAsync();
-        var createdAt = user.CreatedAt;
-        var version = user.RowVersion.ToArray();
+        await using var reader = database.CreateContext();
+        // La fecha se toma de la base: PostgreSQL guarda microsegundos y DateTime tiene una cifra más.
+        var created = await reader.Users.AsNoTracking().SingleAsync(candidate => candidate.Id == user.Id);
+        var createdAt = created.CreatedAt;
+        var version = user.RowVersion;
 
         user.Name = "Renamed";
         await writer.SaveChangesAsync();
 
-        await using var reader = database.CreateContext();
         var stored = await reader.Users.AsNoTracking().SingleAsync(candidate => candidate.Id == user.Id);
-        var versionChanged = !stored.RowVersion.SequenceEqual(version);
+        var versionChanged = stored.RowVersion != version;
         Assert.Equal(
             ("Renamed", createdAt, true, true),
             (stored.Name, stored.CreatedAt, stored.UpdatedAt >= createdAt, versionChanged));
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WhenRowsAreInsertedAndModified_AssignsAHigherSyncVersionEachTime()
+    {
+        var user = NewUser();
+        await using var writer = database.CreateContext();
+        writer.Users.Add(user);
+        await writer.SaveChangesAsync();
+        var inserted = user.SyncVersion;
+
+        user.Name = "Renamed";
+        await writer.SaveChangesAsync();
+
+        Assert.True(inserted > 0 && user.SyncVersion > inserted);
     }
 
     [RequiresTestDatabaseFact]

@@ -12,5 +12,7 @@ public abstract class BaseEntity
 
     public DateTime? DeletedAt { get; set; }
 
-    public byte[] RowVersion { get; set; } = [];
+    public uint RowVersion { get; set; }
+
+    public long SyncVersion { get; set; }
 }

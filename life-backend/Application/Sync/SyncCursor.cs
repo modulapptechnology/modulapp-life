@@ -1,46 +1,37 @@
+using System.Buffers.Binary;
+
 namespace Life.Application.Sync;
 
 public static class SyncCursor
 {
-    public const int Length = 8;
+    private const int _length = sizeof(long);
 
-    public static IComparer<byte[]> Comparer { get; } = new VersionComparer();
-
-    public static bool TryParse(string? cursor, out byte[] version)
+    public static bool TryParse(string? cursor, out long version)
     {
+        version = 0;
+
         if (string.IsNullOrWhiteSpace(cursor))
         {
-            version = new byte[Length];
-
             return true;
         }
 
-        var buffer = new byte[Length];
+        var buffer = new byte[_length];
 
-        if (Convert.TryFromBase64String(cursor, buffer, out var written) && written == Length)
+        if (!Convert.TryFromBase64String(cursor, buffer, out var written) || written != _length)
         {
-            version = buffer;
-
-            return true;
+            return false;
         }
 
-        version = [];
+        version = BinaryPrimitives.ReadInt64BigEndian(buffer);
 
-        return false;
+        return true;
     }
 
-    public static string Format(byte[] version)
+    public static string Format(long version)
     {
-        ArgumentNullException.ThrowIfNull(version);
+        var buffer = new byte[_length];
+        BinaryPrimitives.WriteInt64BigEndian(buffer, version);
 
-        return Convert.ToBase64String(version);
-    }
-
-    private sealed class VersionComparer : IComparer<byte[]>
-    {
-        public int Compare(byte[]? x, byte[]? y)
-        {
-            return x.AsSpan().SequenceCompareTo(y.AsSpan());
-        }
+        return Convert.ToBase64String(buffer);
     }
 }

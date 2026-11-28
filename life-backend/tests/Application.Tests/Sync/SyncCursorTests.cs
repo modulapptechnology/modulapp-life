@@ -13,19 +13,18 @@ public class SyncCursorTests
         var parsed = SyncCursor.TryParse(cursor, out var version);
 
         Assert.True(parsed);
-        Assert.Equal(new byte[SyncCursor.Length], version);
+        Assert.Equal(0L, version);
     }
 
     [Fact]
     public void TryParse_WithAFormattedVersion_ReturnsTheSameVersion()
     {
-        byte[] original = [0, 0, 0, 0, 0, 0, 1, 255];
-        var cursor = SyncCursor.Format(original);
+        var cursor = SyncCursor.Format(511L);
 
         var parsed = SyncCursor.TryParse(cursor, out var version);
 
         Assert.True(parsed);
-        Assert.Equal(original, version);
+        Assert.Equal(511L, version);
     }
 
     [Theory]
@@ -39,13 +38,12 @@ public class SyncCursorTests
     }
 
     [Fact]
-    public void Comparer_WithTwoVersions_OrdersThemByTheirBytes()
+    public void Format_WithAVersion_WritesItsEightBytesInBigEndianOrder()
     {
-        byte[] lower = [0, 0, 0, 0, 0, 0, 0, 9];
-        byte[] higher = [0, 0, 0, 0, 0, 0, 1, 0];
+        var version = 1L;
 
-        var result = SyncCursor.Comparer.Compare(lower, higher);
+        var cursor = SyncCursor.Format(version);
 
-        Assert.True(result < 0);
+        Assert.Equal("AAAAAAAAAAE=", cursor);
     }
 }
