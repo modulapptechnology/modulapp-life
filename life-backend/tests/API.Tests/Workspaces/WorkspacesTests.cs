@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using Life.API.Tests.Support;
 using Life.Support;
 using Life.Support.Seed;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace Life.API.Tests.Workspaces;
 
@@ -119,8 +119,8 @@ public class WorkspacesTests(ApiFactory api)
     private async Task<int> CountWorkspacesAsync()
     {
         await using var connection = await api.OpenConnectionAsync();
-        await using var command = new SqlCommand("SELECT COUNT(*) FROM dbo.Workspaces", connection);
+        await using var command = new NpgsqlCommand("""SELECT COUNT(*) FROM "Workspaces" """, connection);
 
-        return (int)(await command.ExecuteScalarAsync())!;
+        return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 }

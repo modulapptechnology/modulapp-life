@@ -3,7 +3,7 @@ using System.Security.Claims;
 using Life.API.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace Life.API.Tests.Support;
 
@@ -54,10 +54,10 @@ public class TestWorkspacesController(TestConnection connection) : ApiController
             return Forbid();
         }
 
-        await using var sqlConnection = new SqlConnection(connection.ConnectionString);
+        await using var sqlConnection = new NpgsqlConnection(connection.ConnectionString);
         await sqlConnection.OpenAsync();
-        await using var command = new SqlCommand(
-            "UPDATE dbo.Workspaces SET Name = @Name WHERE Id = @Id",
+        await using var command = new NpgsqlCommand(
+            """UPDATE "Workspaces" SET "Name" = @Name WHERE "Id" = @Id""",
             sqlConnection);
         command.Parameters.AddWithValue("@Name", request.Name);
         command.Parameters.AddWithValue("@Id", id);
@@ -73,10 +73,10 @@ public class TestWorkspacesController(TestConnection connection) : ApiController
 
     private async Task<(Guid OwnerId, string Name)?> FindAsync(Guid id)
     {
-        await using var sqlConnection = new SqlConnection(connection.ConnectionString);
+        await using var sqlConnection = new NpgsqlConnection(connection.ConnectionString);
         await sqlConnection.OpenAsync();
-        await using var command = new SqlCommand(
-            "SELECT OwnerId, Name FROM dbo.Workspaces WHERE Id = @Id",
+        await using var command = new NpgsqlCommand(
+            """SELECT "OwnerId", "Name" FROM "Workspaces" WHERE "Id" = @Id""",
             sqlConnection);
         command.Parameters.AddWithValue("@Id", id);
         await using var reader = await command.ExecuteReaderAsync();

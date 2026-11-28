@@ -1,6 +1,6 @@
 using Life.Support;
 using Life.Support.Builders;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace Life.API.Tests.Support;
 
@@ -29,8 +29,8 @@ public sealed class TemporaryWorkspace : IAsyncDisposable
     public async Task<string?> ReadNameAsync()
     {
         await using var connection = await _api.OpenConnectionAsync();
-        await using var command = new SqlCommand(
-            "SELECT Name FROM dbo.Workspaces WHERE Id = @Id",
+        await using var command = new NpgsqlCommand(
+            """SELECT "Name" FROM "Workspaces" WHERE "Id" = @Id""",
             connection);
         command.Parameters.AddWithValue("@Id", Workspace.Id);
 
@@ -40,7 +40,9 @@ public sealed class TemporaryWorkspace : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await using var connection = await _api.OpenConnectionAsync();
-        await using var command = new SqlCommand("DELETE FROM dbo.Workspaces WHERE Id = @Id", connection);
+        await using var command = new NpgsqlCommand(
+            """DELETE FROM "Workspaces" WHERE "Id" = @Id""",
+            connection);
         command.Parameters.AddWithValue("@Id", Workspace.Id);
         await command.ExecuteNonQueryAsync();
     }
