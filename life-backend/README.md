@@ -785,7 +785,7 @@ dotnet test tests/Infrastructure.Tests/Life.Infrastructure.Tests.csproj
 
 #### Pruebas de flujos críticos
 
-`tests/Flows.Tests` prueba de extremo a extremo los flujos que la aplicación no puede romper: levanta la API completa en memoria (`WebApplicationFactory<Program>`, entorno `Testing`) con la autenticación, la persistencia y las migraciones reales sobre SQL Server, y la recorre solo por HTTP, igual que un cliente. Está separado de las pruebas unitarias y de integración, referencia `API` y `Support`, y se ejecuta por separado:
+`tests/Flows.Tests` prueba de extremo a extremo los flujos que la aplicación no puede romper: levanta la API completa en memoria (`WebApplicationFactory<Program>`, entorno `Testing`) con la autenticación, la persistencia y las migraciones reales sobre PostgreSQL, y la recorre solo por HTTP, igual que un cliente. Está separado de las pruebas unitarias y de integración, referencia `API` y `Support`, y se ejecuta por separado:
 
 ```powershell
 dotnet test tests/Flows.Tests/Life.Flows.Tests.csproj

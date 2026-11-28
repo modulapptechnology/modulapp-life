@@ -24,7 +24,7 @@ public sealed class FlowsFactory : WebApplicationFactory<Program>, IAsyncLifetim
 
     public LifeDbContext CreateContext()
     {
-        var options = new DbContextOptionsBuilder<LifeDbContext>().UseSqlServer(ConnectionString).Options;
+        var options = new DbContextOptionsBuilder<LifeDbContext>().UseNpgsql(ConnectionString).Options;
 
         return new LifeDbContext(options);
     }
