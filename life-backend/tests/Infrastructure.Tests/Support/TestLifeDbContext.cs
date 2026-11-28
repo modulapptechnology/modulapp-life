@@ -7,7 +7,7 @@ public static class TestLifeDbContext
 {
     public static LifeDbContext Create(string connectionString)
     {
-        var options = new DbContextOptionsBuilder<LifeDbContext>().UseSqlServer(connectionString).Options;
+        var options = new DbContextOptionsBuilder<LifeDbContext>().UseNpgsql(connectionString).Options;
 
         return new LifeDbContext(options);
     }

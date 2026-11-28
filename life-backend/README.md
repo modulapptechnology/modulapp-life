@@ -560,7 +560,7 @@ Sobre una base vacía o inexistente, aplica todas las migraciones en orden y ter
 dotnet ef migrations list --project Persistence --startup-project API
 ```
 
-Las pruebas de `MigrationsTests` (en `API.Tests`) comprueban que la migración inicial existe, que el modelo coincide con el snapshot (si falla, falta generar una migración) y que el SQL de todas las migraciones no contiene tipos de SQL Server. Las de `MigrationsTests` en `Infrastructure.Tests` aplican todas las migraciones sobre una base vacía de pruebas; esa infraestructura de pruebas todavía usa SQL Server y está pendiente de pasar a PostgreSQL.
+Las pruebas de `MigrationsTests` (en `API.Tests`) comprueban que la migración inicial existe, que el modelo coincide con el snapshot (si falla, falta generar una migración) y que el SQL de todas las migraciones no contiene tipos de SQL Server. Las de `MigrationsTests` en `Infrastructure.Tests` aplican todas las migraciones sobre una base vacía de pruebas.
 
 ### Verificar las migraciones con Docker
 
@@ -699,7 +699,7 @@ Nunca se usa la base de desarrollo ni la de producción: `TestDatabaseOptions` r
 | `tests/Support.Tool` | Comando `prepare` / `clean` para preparar o limpiar el entorno a mano |
 | `tests/Support.Tests` | Pruebas del propio entorno; las que necesitan la base se omiten si no hay cadena de conexión |
 | `tests/API.Tests` | Pruebas de integración de la API |
-| `tests/Infrastructure.Tests` | Pruebas de integración de `Persistence` e `Infrastructure` contra SQL Server (ver "Pruebas de integración de Persistence e Infrastructure") |
+| `tests/Infrastructure.Tests` | Pruebas de integración de `Persistence` e `Infrastructure` contra PostgreSQL (ver "Pruebas de integración de Persistence e Infrastructure") |
 | `tests/Flows.Tests` | Pruebas de flujos críticos de extremo a extremo (ver "Pruebas de flujos críticos") |
 
 Los datos semilla y constructores viven en `life-backend/Support` y son solo del backend: el frontend mantiene su propia configuración y dependencias de pruebas y no los comparte. Los usuarios (`Users`) y espacios de trabajo (`Workspaces`) de `Support` son tipos provisionales de pruebas. Cuando existan las entidades y las migraciones, `Schema.sql` y los constructores se reemplazan por ellas.
@@ -770,7 +770,7 @@ dotnet test tests/API.Tests/Life.API.Tests.csproj
 
 #### Pruebas de integración de Persistence e Infrastructure
 
-`tests/Infrastructure.Tests` prueba `Persistence` e `Infrastructure` contra SQL Server real, para detectar errores de mapeo, restricciones y esquema que no aparecen con pruebas en memoria. Está separado de las pruebas unitarias, referencia `Infrastructure`, `Persistence` y `Support` (no referencia `API`) y se ejecuta con un solo comando:
+`tests/Infrastructure.Tests` prueba `Persistence` e `Infrastructure` contra PostgreSQL real, para detectar errores de mapeo, restricciones y esquema que no aparecen con pruebas en memoria. Está separado de las pruebas unitarias, referencia `Infrastructure`, `Persistence` y `Support` (no referencia `API`) y se ejecuta con un solo comando:
 
 ```powershell
 dotnet test tests/Infrastructure.Tests/Life.Infrastructure.Tests.csproj

@@ -51,7 +51,8 @@ public class MigrationsTests : IAsyncLifetime
 
         await context.Database.MigrateAsync();
         var tables = await context.Database
-            .SqlQuery<string>($"SELECT TABLE_NAME AS [Value] FROM INFORMATION_SCHEMA.TABLES")
+            .SqlQuery<string>(
+                $"""SELECT table_name AS "Value" FROM information_schema.tables WHERE table_schema = 'public'""")
             .ToListAsync();
 
         var businessTables = tables.Where(name => name != "__EFMigrationsHistory").Order();

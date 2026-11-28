@@ -1,8 +1,8 @@
 using Life.Domain.Users;
 using Life.Infrastructure.Tests.Support;
 using Life.Support;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Life.Infrastructure.Tests.Persistence;
 
@@ -96,8 +96,9 @@ public class ExternalAccountPersistenceTests(MigratedDatabaseFixture database)
         context.Users.Add(user);
         await context.SaveChangesAsync();
 
-        var delete = () => context.Database.ExecuteSqlAsync($"DELETE FROM Users WHERE Id = {user.Id}");
+        var delete = () => context.Database.ExecuteSqlAsync(
+            $"""DELETE FROM "Users" WHERE "Id" = {user.Id}""");
 
-        await Assert.ThrowsAsync<SqlException>(delete);
+        await Assert.ThrowsAsync<PostgresException>(delete);
     }
 }
