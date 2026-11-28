@@ -689,7 +689,7 @@ public void AddApplication_WithValidCollection_ReturnsSameCollection()
 
 ### Entorno de pruebas de integración
 
-Las pruebas de integración y de flujos críticos usan una base SQL Server aislada por proyecto de pruebas, que se crea y se elimina en cada ejecución. El nombre es `ModulLife<Proyecto>Test`: `ModulLifeApiTest` para `API.Tests`, `ModulLifeFlowsTest` para `Flows.Tests` y `ModulLifeSupportTest` para `Support.Tests`. Preparar o limpiar una base no afecta a las demás.
+Las pruebas de integración y de flujos críticos usan una base PostgreSQL aislada por proyecto de pruebas, que se crea y se elimina en cada ejecución. El nombre es `ModulLife<Proyecto>Test`: `ModulLifeApiTest` para `API.Tests`, `ModulLifeFlowsTest` para `Flows.Tests` y `ModulLifeSupportTest` para `Support.Tests`. Preparar o limpiar una base no afecta a las demás.
 
 Nunca se usa la base de desarrollo ni la de producción: `TestDatabaseOptions` rechaza cualquier nombre de base que no termine en `Test` (incluidos `ModulLifeDev`, `ModulLifeProd` y `master`) y siempre reemplaza la base indicada en la cadena de conexión.
 
@@ -702,14 +702,14 @@ Nunca se usa la base de desarrollo ni la de producción: `TestDatabaseOptions` r
 | `tests/Infrastructure.Tests` | Pruebas de integración de `Persistence` e `Infrastructure` contra SQL Server (ver "Pruebas de integración de Persistence e Infrastructure") |
 | `tests/Flows.Tests` | Pruebas de flujos críticos de extremo a extremo (ver "Pruebas de flujos críticos") |
 
-Los datos semilla y constructores viven en `life-backend/Support` y son solo del backend: el frontend mantiene su propia configuración y dependencias de pruebas y no los comparte. Los usuarios (`dbo.Users`) y espacios de trabajo (`dbo.Workspaces`) de `Support` son tipos provisionales de pruebas. Cuando existan las entidades y las migraciones, `Schema.sql` y los constructores se reemplazan por ellas.
+Los datos semilla y constructores viven en `life-backend/Support` y son solo del backend: el frontend mantiene su propia configuración y dependencias de pruebas y no los comparte. Los usuarios (`Users`) y espacios de trabajo (`Workspaces`) de `Support` son tipos provisionales de pruebas. Cuando existan las entidades y las migraciones, `Schema.sql` y los constructores se reemplazan por ellas.
 
 #### Configurar la cadena de conexión
 
-Se apunta al servidor de `docker-compose.yml` (la base de `Database=` se ignora). Desde `life-backend`:
+Se apunta al servidor PostgreSQL de `docker/docker-compose-local.yml` (la base de `Database=` se ignora). El usuario debe poder crear y eliminar bases. Desde `life-backend`:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:Test" "Server=localhost,1433;User Id=sa;Password=<contraseña de .env>;TrustServerCertificate=True" --project Support
+dotnet user-secrets set "ConnectionStrings:Test" "Host=localhost;Port=5432;Username=postgres;Password=<POSTGRES_PASSWORD de docker/.env>" --project Support
 ```
 
 También se acepta la variable de entorno `ConnectionStrings__Test`. La cadena no se versiona. El nombre de la base no se configura: sale del proyecto de pruebas que la usa.
@@ -717,7 +717,7 @@ También se acepta la variable de entorno `ConnectionStrings__Test`. La cadena n
 #### Preparar y limpiar con un único comando
 
 ```powershell
-docker compose up -d
+docker compose -f ../docker/docker-compose-local.yml up -d postgres
 dotnet run --project tests/Support.Tool -- prepare Api
 dotnet run --project tests/Support.Tool -- clean Api
 ```
@@ -864,7 +864,7 @@ dotnet format life-backend.slnx --verify-no-changes    # comprobar sin modificar
 - Convenciones oficiales de C#, definidas en `.editorconfig`: `PascalCase` para tipos, interfaces (con prefijo `I`), métodos, propiedades y constantes; `camelCase` para variables locales y parámetros; `_camelCase` para campos privados.
 - Un identificador existente en español se corrige solo cuando el cambio lo toca o lo requiere, y en el mismo cambio se actualizan todas sus referencias.
 - Los términos son los mismos que en el frontend (por ejemplo `Workspace`, `Task`), para que un concepto tenga un único nombre en todo el proyecto.
-- El esquema provisional de `Support` (`dbo.Users`, `dbo.Workspaces`) también está en inglés; cuando existan las entidades y migraciones reales, las reemplazan.
+- El esquema provisional de `Support` (`Users`, `Workspaces`) también está en inglés; cuando existan las entidades y migraciones reales, las reemplazan.
 
 ### 4. Comentarios y limpieza
 

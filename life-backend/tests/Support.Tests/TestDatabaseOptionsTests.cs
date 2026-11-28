@@ -1,10 +1,10 @@
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace Life.Support.Tests;
 
 public class TestDatabaseOptionsTests
 {
-    private const string _server = "Server=localhost,1433;User Id=sa;Password=x;TrustServerCertificate=True";
+    private const string _server = "Host=localhost;Port=5432;Username=postgres;Password=x";
 
     [Theory]
     [InlineData("ModulLifeApiTest")]
@@ -13,21 +13,21 @@ public class TestDatabaseOptionsTests
     {
         var options = new TestDatabaseOptions(_server, name);
 
-        Assert.Equal(name, new SqlConnectionStringBuilder(options.ConnectionString).InitialCatalog);
+        Assert.Equal(name, new NpgsqlConnectionStringBuilder(options.ConnectionString).Database);
     }
 
     [Fact]
-    public void Constructor_WithValidName_UsesMasterForTheAdminConnection()
+    public void Constructor_WithValidName_UsesThePostgresDatabaseForTheAdminConnection()
     {
         var options = new TestDatabaseOptions(_server, "ModulLifeApiTest");
 
-        Assert.Equal("master", new SqlConnectionStringBuilder(options.AdminConnectionString).InitialCatalog);
+        Assert.Equal("postgres", new NpgsqlConnectionStringBuilder(options.AdminConnectionString).Database);
     }
 
     [Theory]
     [InlineData("ModulLifeDev")]
     [InlineData("ModulLifeProd")]
-    [InlineData("master")]
+    [InlineData("postgres")]
     [InlineData("ModulLifeApi")]
     [InlineData("life_test")]
     [InlineData("ModulLifeApiTest; DROP DATABASE x")]
@@ -55,7 +55,7 @@ public class TestDatabaseOptionsTests
 
         Assert.Equal(
             "ModulLifeApiTest",
-            new SqlConnectionStringBuilder(options.ConnectionString).InitialCatalog);
+            new NpgsqlConnectionStringBuilder(options.ConnectionString).Database);
     }
 
     [Theory]

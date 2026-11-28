@@ -1,7 +1,7 @@
 using System.Reflection;
 using Life.Support.Builders;
 using Life.Support.Seed;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace Life.Support;
 
@@ -11,26 +11,27 @@ public sealed class TestDatabase(TestDatabaseOptions options)
 
     public async Task<bool> ExistsAsync()
     {
-        await using var connection = new SqlConnection(options.AdminConnectionString);
+        await using var connection = new NpgsqlConnection(options.AdminConnectionString);
         await connection.OpenAsync();
-        await using var command = new SqlCommand("SELECT DB_ID(@Name)", connection);
+        await using var command = new NpgsqlCommand(
+            "SELECT 1 FROM pg_database WHERE datname = @Name",
+            connection);
         command.Parameters.AddWithValue("@Name", options.DatabaseName);
 
-        return await command.ExecuteScalarAsync() is int;
+        return await command.ExecuteScalarAsync() is not null;
     }
 
     public async Task PrepareAsync()
     {
-        await ExecuteAsync(
-            options.AdminConnectionString,
-            $"IF DB_ID(N'{options.DatabaseName}') IS NULL CREATE DATABASE [{options.DatabaseName}];");
+        if (!await ExistsAsync())
+        {
+            await CreateAsync();
+        }
 
-        await using var connection = new SqlConnection(options.ConnectionString);
+        await using var connection = new NpgsqlConnection(options.ConnectionString);
         await connection.OpenAsync();
 
-        await ExecuteAsync(
-            connection,
-            "DROP TABLE IF EXISTS dbo.Workspaces; DROP TABLE IF EXISTS dbo.Users;");
+        await ExecuteAsync(connection, """DROP TABLE IF EXISTS "Workspaces", "Users";""");
         await ExecuteAsync(connection, ReadSchema());
 
         foreach (var user in SeedData.Users)
@@ -47,22 +48,27 @@ public sealed class TestDatabase(TestDatabaseOptions options)
     public async Task PrepareEmptyAsync()
     {
         await CleanAsync();
-        await ExecuteAsync(options.AdminConnectionString, $"CREATE DATABASE [{options.DatabaseName}];");
+        await CreateAsync();
     }
 
     public async Task CleanAsync()
     {
         await ExecuteAsync(
             options.AdminConnectionString,
-            $"IF DB_ID(N'{options.DatabaseName}') IS NOT NULL BEGIN "
-            + $"ALTER DATABASE [{options.DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; "
-            + $"DROP DATABASE [{options.DatabaseName}]; END");
+            $"""DROP DATABASE IF EXISTS "{options.DatabaseName}" WITH (FORCE);""");
+
+        // Las conexiones en reserva quedan rotas al eliminar la base: se descartan para no reutilizarlas.
+        await using var connection = new NpgsqlConnection(options.ConnectionString);
+        NpgsqlConnection.ClearPool(connection);
     }
 
-    public static async Task InsertAsync(SqlConnection connection, TestUser user)
+    public static async Task InsertAsync(NpgsqlConnection connection, TestUser user)
     {
-        await using var command = new SqlCommand(
-            "INSERT INTO dbo.Users (Id, Email, Name, CreatedAt) VALUES (@Id, @Email, @Name, @CreatedAt)",
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO "Users" ("Id", "Email", "Name", "CreatedAt")
+            VALUES (@Id, @Email, @Name, @CreatedAt)
+            """,
             connection);
         command.Parameters.AddWithValue("@Id", user.Id);
         command.Parameters.AddWithValue("@Email", user.Email);
@@ -71,11 +77,13 @@ public sealed class TestDatabase(TestDatabaseOptions options)
         await command.ExecuteNonQueryAsync();
     }
 
-    public static async Task InsertAsync(SqlConnection connection, TestWorkspace workspace)
+    public static async Task InsertAsync(NpgsqlConnection connection, TestWorkspace workspace)
     {
-        await using var command = new SqlCommand(
-            "INSERT INTO dbo.Workspaces (Id, Name, OwnerId, CreatedAt) "
-            + "VALUES (@Id, @Name, @OwnerId, @CreatedAt)",
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO "Workspaces" ("Id", "Name", "OwnerId", "CreatedAt")
+            VALUES (@Id, @Name, @OwnerId, @CreatedAt)
+            """,
             connection);
         command.Parameters.AddWithValue("@Id", workspace.Id);
         command.Parameters.AddWithValue("@Name", workspace.Name);
@@ -84,16 +92,21 @@ public sealed class TestDatabase(TestDatabaseOptions options)
         await command.ExecuteNonQueryAsync();
     }
 
+    private Task CreateAsync()
+    {
+        return ExecuteAsync(options.AdminConnectionString, $"""CREATE DATABASE "{options.DatabaseName}";""");
+    }
+
     private static async Task ExecuteAsync(string connectionString, string sql)
     {
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
         await ExecuteAsync(connection, sql);
     }
 
-    private static async Task ExecuteAsync(SqlConnection connection, string sql)
+    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql)
     {
-        await using var command = new SqlCommand(sql, connection);
+        await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
     }
 

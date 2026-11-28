@@ -1,12 +1,14 @@
 using System.Text.RegularExpressions;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 
 namespace Life.Support;
 
 public sealed partial class TestDatabaseOptions
 {
     public const string ConnectionStringKey = "ConnectionStrings:Test";
+
+    private const string _adminDatabaseName = "postgres";
 
     public TestDatabaseOptions(string? serverConnectionString, string databaseName)
     {
@@ -24,10 +26,13 @@ public sealed partial class TestDatabaseOptions
                 $"The database name '{databaseName}' is not valid for tests: it must end in 'Test'.");
         }
 
-        var builder = new SqlConnectionStringBuilder(serverConnectionString) { InitialCatalog = "master" };
+        var builder = new NpgsqlConnectionStringBuilder(serverConnectionString)
+        {
+            Database = _adminDatabaseName,
+        };
         AdminConnectionString = builder.ConnectionString;
 
-        builder.InitialCatalog = databaseName;
+        builder.Database = databaseName;
         ConnectionString = builder.ConnectionString;
         DatabaseName = databaseName;
     }

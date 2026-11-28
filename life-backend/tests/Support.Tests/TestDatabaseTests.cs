@@ -1,5 +1,5 @@
 using Life.Support.Seed;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 
 namespace Life.Support.Tests;
 
@@ -15,7 +15,7 @@ public class TestDatabaseTests
         await database.PrepareAsync();
         await database.PrepareAsync();
 
-        var users = await CountAsync(database.ConnectionString, "dbo.Users");
+        var users = await CountAsync(database.ConnectionString, "\"Users\"");
         await database.CleanAsync();
 
         Assert.Equal(SeedData.Users.Count, users);
@@ -29,7 +29,9 @@ public class TestDatabaseTests
 
         await database.PrepareEmptyAsync();
 
-        var tables = await CountAsync(database.ConnectionString, "INFORMATION_SCHEMA.TABLES");
+        var tables = await CountAsync(
+            database.ConnectionString,
+            "information_schema.tables WHERE table_schema = 'public'");
         await database.CleanAsync();
         Assert.Equal(0, tables);
     }
@@ -54,7 +56,7 @@ public class TestDatabaseTests
         await second.PrepareAsync();
 
         await first.CleanAsync();
-        var users = await CountAsync(second.ConnectionString, "dbo.Users");
+        var users = await CountAsync(second.ConnectionString, "\"Users\"");
         await second.CleanAsync();
 
         Assert.Equal(SeedData.Users.Count, users);
@@ -68,9 +70,9 @@ public class TestDatabaseTests
 
     private static async Task<int> CountAsync(string connectionString, string table)
     {
-        await using var connection = new SqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
-        await using var command = new SqlCommand($"SELECT COUNT(*) FROM {table}", connection);
-        return (int)(await command.ExecuteScalarAsync())!;
+        await using var command = new NpgsqlCommand($"SELECT COUNT(*) FROM {table}", connection);
+        return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 }
