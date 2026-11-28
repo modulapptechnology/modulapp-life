@@ -2,10 +2,6 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY life-backend/ ./
-# The tracked files are Life.Api*.csproj but the solution and the references say Life.API*: Windows ignores
-# the case, Linux does not.
-RUN mv API/Life.Api.csproj API/Life.API.csproj \
-    && mv tests/API.Tests/Life.Api.Tests.csproj tests/API.Tests/Life.API.Tests.csproj
 RUN dotnet restore life-backend.slnx
 RUN dotnet build life-backend.slnx --configuration Release --no-restore
 
