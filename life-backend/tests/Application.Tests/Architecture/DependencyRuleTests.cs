@@ -5,16 +5,16 @@ public class DependencyRuleTests
     private static readonly string[] _externalProjects = ["Life.Infrastructure", "Life.Persistence", "Life.API"];
 
     [Fact]
-    public void Application_NoReferenciaALasCapasExternas()
+    public void Application_WhenCompiled_DoesNotReferenceOuterLayers()
     {
-        var ensamblado = typeof(DependencyInjection).Assembly;
+        var assembly = typeof(DependencyInjection).Assembly;
 
-        var referencias = ensamblado
+        var references = assembly
             .GetReferencedAssemblies()
-            .Select(referencia => referencia.Name ?? string.Empty)
-            .Where(nombre => _externalProjects.Contains(nombre))
+            .Select(reference => reference.Name ?? string.Empty)
+            .Where(name => _externalProjects.Contains(name))
             .ToArray();
 
-        Assert.Empty(referencias);
+        Assert.Empty(references);
     }
 }

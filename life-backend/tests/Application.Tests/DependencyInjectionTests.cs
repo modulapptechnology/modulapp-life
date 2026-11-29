@@ -6,34 +6,34 @@ namespace Life.Application.Tests;
 public class DependencyInjectionTests
 {
     [Fact]
-    public void AddApplication_ConColeccionValida_DevuelveLaMismaColeccion()
+    public void AddApplication_WithValidCollection_ReturnsSameCollection()
     {
         var services = new ServiceCollection();
 
-        var resultado = services.AddApplication();
+        var result = services.AddApplication();
 
-        Assert.Same(services, resultado);
+        Assert.Same(services, result);
     }
 
     [Fact]
-    public void AddApplication_ConColeccionSimulada_DevuelveLaMismaInstancia()
+    public void AddApplication_WithSubstituteCollection_ReturnsSameInstance()
     {
         var services = Substitute.For<IServiceCollection>();
 
-        var resultado = services.AddApplication();
+        var result = services.AddApplication();
 
-        Assert.Same(services, resultado);
+        Assert.Same(services, result);
     }
 
     [Fact]
-    public void AddApplication_LlamadoDosVeces_NoDuplicaLosRegistros()
+    public void AddApplication_WhenCalledTwice_DoesNotDuplicateRegistrations()
     {
         var services = new ServiceCollection();
         services.AddApplication();
-        var registrosIniciales = services.Count;
+        var initialCount = services.Count;
 
         services.AddApplication();
 
-        Assert.Equal(registrosIniciales, services.Count);
+        Assert.Equal(initialCount, services.Count);
     }
 }

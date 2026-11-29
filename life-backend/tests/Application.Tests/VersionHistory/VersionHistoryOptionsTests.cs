@@ -7,16 +7,20 @@ public class VersionHistoryOptionsTests
     [Fact]
     public void New_WithoutArguments_UsesNinetyDaysOfRetention()
     {
+        var expectedDays = 90;
+
         var options = new VersionHistoryOptions();
 
-        Assert.Equal(90, options.RetentionDays);
+        Assert.Equal(expectedDays, options.RetentionDays);
     }
 
     [Fact]
     public void New_WithRetentionDays_UsesTheGivenValue()
     {
-        var options = new VersionHistoryOptions(30);
+        var retentionDays = 30;
 
-        Assert.Equal(30, options.RetentionDays);
+        var options = new VersionHistoryOptions(retentionDays);
+
+        Assert.Equal(retentionDays, options.RetentionDays);
     }
 }

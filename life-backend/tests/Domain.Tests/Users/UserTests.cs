@@ -18,13 +18,15 @@ public class UserTests
     [Fact]
     public void Type_WhenDeclared_InheritsFromTheBaseEntityAndExposesNoPlainPasswordMember()
     {
-        var passwordMembers = typeof(User).GetProperties()
+        var type = typeof(User);
+
+        var passwordMembers = type.GetProperties()
             .Select(property => property.Name)
             .Where(name => name.Contains("Password", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         Assert.Equal(
             (true, nameof(User.PasswordHash)),
-            (typeof(BaseEntity).IsAssignableFrom(typeof(User)), string.Join(",", passwordMembers)));
+            (typeof(BaseEntity).IsAssignableFrom(type), string.Join(",", passwordMembers)));
     }
 }
