@@ -10,10 +10,12 @@ public class SyncCursorTests
     [InlineData("   ")]
     public void TryParse_WithoutCursor_StartsFromTheBeginning(string? cursor)
     {
+        var expectedVersion = 0L;
+
         var parsed = SyncCursor.TryParse(cursor, out var version);
 
         Assert.True(parsed);
-        Assert.Equal(0L, version);
+        Assert.Equal(expectedVersion, version);
     }
 
     [Fact]
@@ -32,9 +34,12 @@ public class SyncCursorTests
     [InlineData("AQID")]
     public void TryParse_WithAnInvalidCursor_ReturnsFalse(string cursor)
     {
-        var parsed = SyncCursor.TryParse(cursor, out _);
+        var expectedVersion = 0L;
+
+        var parsed = SyncCursor.TryParse(cursor, out var version);
 
         Assert.False(parsed);
+        Assert.Equal(expectedVersion, version);
     }
 
     [Fact]

@@ -7,16 +7,16 @@ public class DependencyRuleTests
     private static readonly string[] _otherProjects = ["Life.Application", "Life.Infrastructure", "Life.Persistence", "Life.API"];
 
     [Fact]
-    public void Domain_NoReferenciaAOtrosProyectos()
+    public void Domain_WhenCompiled_DoesNotReferenceOtherProjects()
     {
-        var ensamblado = Assembly.Load("Life.Domain");
+        var assembly = Assembly.Load("Life.Domain");
 
-        var referencias = ensamblado
+        var references = assembly
             .GetReferencedAssemblies()
-            .Select(referencia => referencia.Name ?? string.Empty)
-            .Where(nombre => _otherProjects.Contains(nombre))
+            .Select(reference => reference.Name ?? string.Empty)
+            .Where(name => _otherProjects.Contains(name))
             .ToArray();
 
-        Assert.Empty(referencias);
+        Assert.Empty(references);
     }
 }

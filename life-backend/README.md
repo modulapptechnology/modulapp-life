@@ -691,7 +691,7 @@ public void AddApplication_WithValidCollection_ReturnsSameCollection()
 
 Las pruebas de integración y de flujos críticos usan una base PostgreSQL aislada por proyecto de pruebas, que se crea y se elimina en cada ejecución. El nombre es `ModulLife<Proyecto>Test`: `ModulLifeApiTest` para `API.Tests`, `ModulLifeFlowsTest` para `Flows.Tests` y `ModulLifeSupportTest` para `Support.Tests`. Preparar o limpiar una base no afecta a las demás.
 
-Nunca se usa la base de desarrollo ni la de producción: `TestDatabaseOptions` rechaza cualquier nombre de base que no termine en `Test` (incluidos `ModulLifeDev`, `ModulLifeProd` y `master`) y siempre reemplaza la base indicada en la cadena de conexión.
+Nunca se usa la base de desarrollo ni la de producción: `TestDatabaseOptions` rechaza cualquier nombre de base que no termine en `Test` (incluidos `ModulLifeDev`, `ModulLifeProd` y la base de administración `postgres`) y siempre reemplaza la base indicada en la cadena de conexión.
 
 | Proyecto | Qué contiene |
 |---|---|
