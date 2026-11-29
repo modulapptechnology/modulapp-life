@@ -98,4 +98,38 @@ public class RefreshTokenRepositoryTests(MigratedDatabaseFixture database)
         var reloaded = await reader.RefreshTokens.AsNoTracking().SingleAsync(token => token.Id == stored.Id);
         Assert.NotNull(reloaded.RevokedAt);
     }
+
+    [RequiresTestDatabaseFact]
+    public async Task Add_WithARepeatedTokenHash_IsRejectedByTheDatabase()
+    {
+        var user = await StoreUserAsync();
+        var stored = await StoreTokenAsync(user, Guid.NewGuid());
+        await using var context = database.CreateContext();
+        new RefreshTokenRepository(context).Add(new RefreshToken
+        {
+            UserId = user.Id,
+            FamilyId = Guid.NewGuid(),
+            DeviceId = "phone-2",
+            TokenHash = stored.TokenHash,
+            ExpiresAt = DateTime.UtcNow.AddDays(60),
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task Add_WithAMissingUser_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        new RefreshTokenRepository(context).Add(new RefreshToken
+        {
+            UserId = Guid.NewGuid(),
+            FamilyId = Guid.NewGuid(),
+            DeviceId = "phone-1",
+            TokenHash = Guid.NewGuid().ToString("N"),
+            ExpiresAt = DateTime.UtcNow.AddDays(60),
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
 }
