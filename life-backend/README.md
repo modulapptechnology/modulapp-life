@@ -763,10 +763,15 @@ Para datos adicionales se usan los constructores, por ejemplo `new TestUserBuild
 dotnet test tests/API.Tests/Life.API.Tests.csproj
 ```
 
-- `ApiFactory` es una sola instancia compartida (colección `Api`): prepara la base al empezar y la elimina al terminar, y las clases se ejecutan en serie. Sin `ConnectionStrings:Test` las pruebas con base se omiten; las que no la necesitan (por ejemplo, el 401) corren igual.
-- `ApiFactory.CreateApiClient(userId)` devuelve un cliente autenticado con la cabecera `X-Test-User` y el esquema de autenticación de pruebas; sin argumento, el cliente es anónimo.
-- Cada prueba crea sus propios datos con `TemporaryWorkspace.CreateAsync(...)` y los elimina al terminar (`await using`), así no depende del orden ni deja residuos.
-- Hay un `TestWorkspacesController` que solo existe en el servidor de pruebas: representa el patrón de permiso del propietario y aislamiento por espacio de trabajo sobre las tablas provisionales. Cuando existan la autenticación y los espacios de trabajo reales, se sustituye por sus endpoints y se reutilizan las mismas pruebas.
+Las pruebas de cada endpoint contra la base PostgreSQL están en `tests/API.Tests/Integration`:
+
+- `DatabaseApiFactory` (colección `DatabaseApi`) levanta la aplicación real, con su autenticación JWT y sus repositorios, sobre `ModulLifeApiTest`. Al empezar crea la base vacía y le aplica las migraciones, y al terminar la elimina. Lo único simulado es el envío de correo (`CapturingEmailSender`), que también entrega los códigos y enlaces.
+- `TestAccount.SignUpAsync(api)` registra, verifica e inicia sesión con una cuenta nueva y devuelve su cliente autenticado. `TestWorkspaces` crea y consulta espacios y agrega miembros con un rol.
+- Cada prueba crea sus propias cuentas y datos, así que no depende del orden. Las clases de la colección se ejecutan en serie.
+- Un endpoint nuevo agrega aquí al menos un caso exitoso, con su efecto sobre los datos, y uno de rechazo; si exige sesión, se agrega a `ProtectedEndpointsTests`.
+- Sin `ConnectionStrings:Test` las pruebas con base se omiten; los 401 de `ProtectedEndpointsTests` corren igual.
+
+El resto de las carpetas usa `ApiFactory` (colección `Api`), que no toca la base: reemplaza los repositorios por versiones en memoria cuando la prueba los necesita, y `ApiFactory.CreateApiClient(userId)` autentica con la cabecera `X-Test-User`; sin argumento, el cliente es anónimo.
 
 #### Pruebas de integración de Persistence e Infrastructure
 
