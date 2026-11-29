@@ -140,4 +140,52 @@ public class SyncPersistenceTests(MigratedDatabaseFixture database)
 
         Assert.Empty(changes);
     }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WithAnUnknownOperationKind_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        var (user, workspace) = await SaveWorkspaceAsync(context);
+        var entry = NewEntry(workspace.Id, user.Id, Guid.NewGuid());
+        entry.Kind = (SyncOperationKind)99;
+        context.SyncOperationLogs.Add(entry);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WithAnUnknownOperationStatus_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        var (user, workspace) = await SaveWorkspaceAsync(context);
+        var entry = NewEntry(workspace.Id, user.Id, Guid.NewGuid());
+        entry.Status = (SyncOperationStatus)99;
+        context.SyncOperationLogs.Add(entry);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WithAnOperationOfAMissingWorkspace_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        var (user, workspace) = await SaveWorkspaceAsync(context);
+        var entry = NewEntry(workspace.Id, user.Id, Guid.NewGuid());
+        entry.WorkspaceId = Guid.NewGuid();
+        context.SyncOperationLogs.Add(entry);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WithAnOperationOfAMissingUser_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        var (user, workspace) = await SaveWorkspaceAsync(context);
+        var entry = NewEntry(workspace.Id, user.Id, Guid.NewGuid());
+        entry.UserId = Guid.NewGuid();
+        context.SyncOperationLogs.Add(entry);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
 }

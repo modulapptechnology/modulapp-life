@@ -26,6 +26,17 @@ public class WorkspacePersistenceTests(MigratedDatabaseFixture database)
         return new WorkspaceMember { WorkspaceId = workspaceId, UserId = userId, Role = role };
     }
 
+    private static WorkspaceInvitation NewInvitation(Guid workspaceId)
+    {
+        return new WorkspaceInvitation
+        {
+            WorkspaceId = workspaceId,
+            Email = "guest@life.test",
+            TokenHash = Guid.NewGuid().ToString("N"),
+            ExpiresAt = DateTime.UtcNow.AddDays(7),
+        };
+    }
+
     private static async Task<(User Owner, Workspace Workspace)> SaveWorkspaceAsync(LifeDbContext context)
     {
         var owner = NewUser();
@@ -192,6 +203,66 @@ public class WorkspacePersistenceTests(MigratedDatabaseFixture database)
             Status = (InvitationStatus)99,
             ExpiresAt = DateTime.UtcNow.AddDays(7),
         });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WhenTheWorkspaceStatusIsNotAKnownValue_RejectsTheWorkspace()
+    {
+        await using var context = database.CreateContext();
+        var owner = NewUser();
+        context.Users.Add(owner);
+        await context.SaveChangesAsync();
+        var workspace = NewWorkspace(owner.Id);
+        workspace.Status = (WorkspaceStatus)99;
+        context.Workspaces.Add(workspace);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WhenTheMemberReferencesAMissingUser_RejectsTheMember()
+    {
+        await using var context = database.CreateContext();
+        var (_, workspace) = await SaveWorkspaceAsync(context);
+        context.WorkspaceMembers.Add(NewMember(workspace.Id, Guid.NewGuid()));
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WhenTheInvitationRoleIsNotAKnownValue_RejectsTheInvitation()
+    {
+        await using var context = database.CreateContext();
+        var (_, workspace) = await SaveWorkspaceAsync(context);
+        var invitation = NewInvitation(workspace.Id);
+        invitation.Role = (WorkspaceRole)99;
+        context.WorkspaceInvitations.Add(invitation);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WhenTheInvitationTokenHashIsRepeated_RejectsTheDuplicate()
+    {
+        await using var context = database.CreateContext();
+        var (_, workspace) = await SaveWorkspaceAsync(context);
+        var original = NewInvitation(workspace.Id);
+        context.WorkspaceInvitations.Add(original);
+        await context.SaveChangesAsync();
+        var repeated = NewInvitation(workspace.Id);
+        repeated.TokenHash = original.TokenHash;
+        context.WorkspaceInvitations.Add(repeated);
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WhenTheInvitationReferencesAMissingWorkspace_RejectsTheInvitation()
+    {
+        await using var context = database.CreateContext();
+        context.WorkspaceInvitations.Add(NewInvitation(Guid.NewGuid()));
 
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
     }

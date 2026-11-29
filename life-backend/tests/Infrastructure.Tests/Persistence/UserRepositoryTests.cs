@@ -150,4 +150,47 @@ public class UserRepositoryTests(MigratedDatabaseFixture database)
         var stored = await reader.LoginAttempts.AsNoTracking().SingleAsync(attempt => attempt.Email == email);
         Assert.Null(stored.UserId);
     }
+
+    [RequiresTestDatabaseFact]
+    public async Task AddLoginAttempt_WithAnUnknownOutcome_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        new UserRepository(context).AddLoginAttempt(new LoginAttempt
+        {
+            Email = $"{Guid.NewGuid():N}@life.test",
+            Outcome = (LoginOutcome)99,
+            OccurredAt = DateTime.UtcNow,
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task AddLoginAttempt_WithAMissingUser_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        new UserRepository(context).AddLoginAttempt(new LoginAttempt
+        {
+            UserId = Guid.NewGuid(),
+            Email = $"{Guid.NewGuid():N}@life.test",
+            Outcome = LoginOutcome.InvalidCredentials,
+            OccurredAt = DateTime.UtcNow,
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task SaveChangesAsync_WithAVerificationTokenOfAMissingUser_IsRejectedByTheDatabase()
+    {
+        await using var context = database.CreateContext();
+        context.EmailVerificationTokens.Add(new EmailVerificationToken
+        {
+            UserId = Guid.NewGuid(),
+            TokenHash = Guid.NewGuid().ToString("N"),
+            ExpiresAt = DateTime.UtcNow.AddHours(1),
+        });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
 }
