@@ -120,22 +120,21 @@ jobs:
     name: Pruebas de integración del backend
     runs-on: ubuntu-latest
     services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+      postgres:
+        image: postgres:16
         env:
-          ACCEPT_EULA: 'Y'
-          MSSQL_SA_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
         ports:
-          - 1433:1433
+          - 5432:5432
         options: >-
-          --health-cmd '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT 1" -b -o /dev/null'
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
           --health-start-period 20s
     env:
       # Solo el servidor: cada proyecto de pruebas crea y elimina su propia base ModulLife<Proyecto>Test
-      ConnectionStrings__Test: Server=localhost,1433;User Id=sa;Password=${{ secrets.TEST_DB_PASSWORD }};TrustServerCertificate=True
+      ConnectionStrings__Test: Host=localhost;Port=5432;Username=postgres;Password=${{ secrets.TEST_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
@@ -196,21 +195,20 @@ jobs:
     name: Pruebas de flujos críticos
     runs-on: ubuntu-latest
     services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
+      postgres:
+        image: postgres:16
         env:
-          ACCEPT_EULA: 'Y'
-          MSSQL_SA_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+          POSTGRES_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
         ports:
-          - 1433:1433
+          - 5432:5432
         options: >-
-          --health-cmd '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "SELECT 1" -b -o /dev/null'
+          --health-cmd "pg_isready -U postgres -h 127.0.0.1"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
           --health-start-period 20s
     env:
-      ConnectionStrings__Test: Server=localhost,1433;User Id=sa;Password=${{ secrets.TEST_DB_PASSWORD }};TrustServerCertificate=True
+      ConnectionStrings__Test: Host=localhost;Port=5432;Username=postgres;Password=${{ secrets.TEST_DB_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
 
