@@ -97,12 +97,14 @@ jobs:
         run: >
           dotnet test tests/Domain.Tests/Life.Domain.Tests.csproj --no-build --configuration Release
           --logger "trx;LogFileName=Domain.Tests.trx" --results-directory test-results
+          --collect "XPlat Code Coverage"
 
       - name: Application.Tests
         if: ${{ !cancelled() }}
         run: >
           dotnet test tests/Application.Tests/Life.Application.Tests.csproj --no-build --configuration Release
           --logger "trx;LogFileName=Application.Tests.trx" --results-directory test-results
+          --collect "XPlat Code Coverage"
 
       - name: Resumen de resultados
         if: ${{ !cancelled() }}
@@ -115,6 +117,14 @@ jobs:
           name: resultados-unitarias-backend
           path: life-backend/test-results
           if-no-files-found: ignore
+
+      - name: Publicar el reporte de cobertura
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-unitarias-backend
+          path: life-backend/test-results/**/coverage.cobertura.xml
+          if-no-files-found: error
 
   integration-tests:
     name: Pruebas de integración del backend
@@ -166,18 +176,21 @@ jobs:
         run: >
           dotnet test tests/Support.Tests/Life.Support.Tests.csproj --no-build --configuration Release
           --logger "trx;LogFileName=Support.Tests.trx" --results-directory test-results
+          --collect "XPlat Code Coverage"
 
       - name: API.Tests
         if: ${{ !cancelled() }}
         run: >
           dotnet test tests/API.Tests/Life.API.Tests.csproj --no-build --configuration Release
           --logger "trx;LogFileName=API.Tests.trx" --results-directory test-results
+          --collect "XPlat Code Coverage"
 
       - name: Infrastructure.Tests
         if: ${{ !cancelled() }}
         run: >
           dotnet test tests/Infrastructure.Tests/Life.Infrastructure.Tests.csproj --no-build --configuration Release
           --logger "trx;LogFileName=Infrastructure.Tests.trx" --results-directory test-results
+          --collect "XPlat Code Coverage"
 
       - name: Resumen de resultados
         if: ${{ !cancelled() }}
@@ -190,6 +203,14 @@ jobs:
           name: resultados-integracion-backend
           path: life-backend/test-results
           if-no-files-found: ignore
+
+      - name: Publicar el reporte de cobertura
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-integracion-backend
+          path: life-backend/test-results/**/coverage.cobertura.xml
+          if-no-files-found: error
 
   critical-flows-tests:
     name: Pruebas de flujos críticos
@@ -239,6 +260,7 @@ jobs:
         run: >
           dotnet test tests/Flows.Tests/Life.Flows.Tests.csproj --no-build --configuration Release
           --logger "trx;LogFileName=Flows.Tests.trx" --results-directory test-results
+          --collect "XPlat Code Coverage"
 
       - name: Resumen de resultados
         if: ${{ !cancelled() }}
@@ -251,3 +273,11 @@ jobs:
           name: resultados-flujos-criticos
           path: life-backend/test-results
           if-no-files-found: ignore
+
+      - name: Publicar el reporte de cobertura
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-flujos-criticos
+          path: life-backend/test-results/**/coverage.cobertura.xml
+          if-no-files-found: error

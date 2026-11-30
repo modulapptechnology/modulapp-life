@@ -5,3 +5,4 @@
 
 # Resultados de pruebas generados por el CI y en local
 test-results/
+coverage/
