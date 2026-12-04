@@ -140,6 +140,50 @@ env:
 
 Los secretos de producción se gestionan fuera de este repositorio.
 
+## Registro estructurado de eventos técnicos
+
+El backend escribe sus eventos técnicos en la salida estándar (consola) con el formateador JSON de `Microsoft.Extensions.Logging`, sin paquetes adicionales: una línea JSON por evento, lista para que Docker o la plataforma de despliegue la recojan. No es la auditoría de negocio (ver "Auditoría de operaciones relevantes") ni incluye una plataforma de análisis de logs.
+
+```json
+{"Timestamp":"2026-12-04T19:38:40.149Z","EventId":0,"LogLevel":"Warning","Category":"Life.Application.Users.ChangePassword","Message":"The password change notice for user 3f2a... could not be sent.","State":{"UserId":"3f2a...","{OriginalFormat}":"The password change notice for user {UserId} could not be sent."},"Scopes":[{"CorrelationId":"demo-1","RequestMethod":"POST","RequestPath":"/api/v1/auth/change-password"}]}
+```
+
+| Propiedad | Qué contiene |
+|---|---|
+| `Timestamp` | Fecha y hora en UTC (`yyyy-MM-ddTHH:mm:ss.fffZ`) |
+| `LogLevel` y `Category` | Nivel del evento y clase que lo emitió (`Life.<Capa>.<Funcionalidad>.<Clase>`) |
+| `Message` y `State` | Mensaje y sus valores como propiedades (`UserId`, `WorkspaceId`…), para filtrar sin interpretar el texto |
+| `Scopes` | Contexto de la petición: `CorrelationId` (cabecera `X-Correlation-Id` o el identificador de traza), `RequestMethod` y `RequestPath`. La ruta no incluye la cadena de consulta, que puede traer códigos o tokens. Lo agrega `RequestLogScopeMiddleware` al inicio del pipeline |
+
+### Nivel y formato por entorno
+
+Todo se define en la sección `Logging` de los `appsettings`, así que cambia sin tocar el código; las variables de entorno tienen prioridad (por ejemplo `Logging__LogLevel__Default=Debug` o `Logging__Console__FormatterName=simple` para un texto legible en una terminal).
+
+| Entorno | Nivel | Dónde se define |
+|---|---|---|
+| Desarrollo | `Information`; `Debug` para las clases de `Life.*` | `appsettings.Development.json` |
+| Pruebas | `Information` | `appsettings.Testing.json` |
+| Producción | `Warning` | `appsettings.Production.json` |
+
+`Microsoft.AspNetCore` y `Microsoft.EntityFrameworkCore` quedan en `Warning` en todos los entornos: así no se escribe el texto de las consultas SQL ni el detalle de cada petición. El formateador (`json`), la marca de tiempo UTC y los ámbitos se definen una sola vez en `appsettings.json`.
+
+### Qué se registra en cada capa
+
+| Capa | Se registra | Nivel habitual |
+|---|---|---|
+| `API` | Fallos de infraestructura de la petición (por ejemplo, un acceso denegado que no pudo auditarse) y el ciclo de las tareas periódicas | `Error`, `Information` |
+| `Application` | Fallos que el caso de uso absorbe y que no cambian la respuesta (por ejemplo, un correo que no se pudo enviar) y decisiones de omisión | `Error`, `Warning`, `Information` |
+| `Infrastructure` | Reintentos y fallos de servicios externos (correo, proveedor de suscripciones) | `Warning`, `Error` |
+| `Persistence` | Solo los avisos y errores de EF Core | `Warning`, `Error` |
+| `Domain` | Nada: no depende de ninguna librería de registro | — |
+
+Reglas al escribir un log:
+
+- Se usan plantillas con propiedades (`"... usuario {UserId} ..."`), nunca texto concatenado ni interpolado, para que cada valor quede como propiedad del evento.
+- Se registran identificadores (`UserId`, `WorkspaceId`), nunca contraseñas, tokens, claves, códigos de verificación, contenido de correos ni datos personales sensibles. Una dirección de correo solo se registra enmascarada (`EmailAddressMask`).
+- Las excepciones se pasan como primer argumento (`LogError(exception, ...)`) y no se copian a mano a un campo del mensaje.
+- Cada evento tiene el nivel que le corresponde: `Error` para lo que falla y necesita atención, `Warning` para lo anómalo que se recupera, `Information` para el ciclo normal de procesos, `Debug` solo para el diagnóstico de desarrollo.
+
 ## Docker para desarrollo local
 
 Todo lo de Docker vive en la carpeta `docker/` de la raíz de `modulapp-life`:

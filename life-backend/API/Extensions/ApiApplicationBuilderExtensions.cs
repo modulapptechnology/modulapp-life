@@ -1,3 +1,4 @@
+using Life.API.Logging;
 using Npgsql;
 
 namespace Life.API.Extensions;
@@ -20,6 +21,7 @@ public static class ApiApplicationBuilderExtensions
             });
         }
 
+        app.UseMiddleware<RequestLogScopeMiddleware>();
         app.UseHttpsRedirection();
         app.UseCors(ApiServiceCollectionExtensions.CorsPolicyName);
         app.UseAuthentication();
