@@ -68,6 +68,9 @@ services:
     environment:
       REACT_NATIVE_PACKAGER_HOSTNAME: ${HOST_IP:-localhost}
       EXPO_PUBLIC_API_URL: http://${HOST_IP:-localhost}:5187
+      EXPO_PUBLIC_TRANSLATION_URL: ${TRANSLATION_URL:-}
+      EXPO_PUBLIC_TRANSLATION_APPLICATION_ID: ${TRANSLATION_APPLICATION_ID:-}
+      EXPO_PUBLIC_TRANSLATION_API_KEY: ${TRANSLATION_API_KEY:-}
     ports:
       - "8081:8081"
     depends_on:
@@ -79,6 +82,10 @@ services:
       dockerfile: docker/frontend/Dockerfile
       target: web-dev
     container_name: life-web
+    environment:
+      EXPO_PUBLIC_TRANSLATION_URL: ${TRANSLATION_URL:-}
+      EXPO_PUBLIC_TRANSLATION_APPLICATION_ID: ${TRANSLATION_APPLICATION_ID:-}
+      EXPO_PUBLIC_TRANSLATION_API_KEY: ${TRANSLATION_API_KEY:-}
     ports:
       - "5173:5173"
     depends_on:
@@ -97,6 +104,9 @@ services:
     environment:
       LANG: es_ES.UTF-8
       LC_ALL: es_ES.UTF-8
+      EXPO_PUBLIC_TRANSLATION_URL: ${TRANSLATION_URL:-}
+      EXPO_PUBLIC_TRANSLATION_APPLICATION_ID: ${TRANSLATION_APPLICATION_ID:-}
+      EXPO_PUBLIC_TRANSLATION_API_KEY: ${TRANSLATION_API_KEY:-}
     ports:
       - "6080:6080"
     volumes:
