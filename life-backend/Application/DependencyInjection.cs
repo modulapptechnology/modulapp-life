@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddScoped<RegisterUser>();
         services.TryAddScoped<VerifyEmail>();
+        services.TryAddScoped<ResendVerificationCode>();
         services.TryAddScoped<RequestPasswordReset>();
         services.TryAddScoped<ResetPassword>();
         services.TryAddScoped<ChangePassword>();

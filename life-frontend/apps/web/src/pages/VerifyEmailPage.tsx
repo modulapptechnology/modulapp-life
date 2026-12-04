@@ -7,6 +7,9 @@ import { authService } from '../services/auth/auth';
 const send = (values: { email: string; code: string }) =>
   authService.verifyEmail(values.email, values.code);
 
+const validateResend = () => ({});
+const sendResend = (values: { email: string }) => authService.resendVerificationCode(values.email);
+
 export default function VerifyEmailPage() {
   const navigate = useNavigate();
   const email = useSearchParams()[0].get('email') ?? '';
@@ -15,8 +18,14 @@ export default function VerifyEmailPage() {
     validate: validateVerifyForm,
     send,
   });
+  const resend = useAuthForm({ validate: validateResend, send: sendResend });
 
   if (!email) return <Navigate to="/login" replace />;
+
+  const resendMessage = resend.submitting
+    ? translate('auth.verify.resending')
+    : (resend.serverErrors[0] ??
+      translate(resend.done ? 'auth.verify.resent' : 'auth.verify.noCode'));
 
   return (
     <ModulAuthForm
@@ -35,6 +44,13 @@ export default function VerifyEmailPage() {
         },
       ]}
       serverError={serverErrors[0]}
+      links={[
+        {
+          text: resendMessage,
+          actionLabel: translate('auth.verify.resend'),
+          onAction: () => void resend.submit({ email }),
+        },
+      ]}
       submitLabel={translate('auth.verify.submit')}
       submitting={submitting}
       onSubmit={() => void submit({ email, code })}

@@ -42,9 +42,19 @@ public class RequestPasswordResetTests
             NullLogger<RequestPasswordReset>.Instance);
     }
 
-    private User StoreUser(UserStatus status = UserStatus.Active, string? locale = null)
+    private User StoreUser(
+        UserStatus status = UserStatus.Active,
+        string? locale = null,
+        bool emailVerified = true)
     {
-        var user = new User { Id = Guid.NewGuid(), Email = "person@life.test", Status = status, Locale = locale };
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = "person@life.test",
+            Status = status,
+            Locale = locale,
+            EmailVerifiedAt = emailVerified ? _now.UtcDateTime.AddDays(-1) : null,
+        };
         _users.FindByEmailAsync("person@life.test", Arg.Any<CancellationToken>()).Returns(user);
 
         return user;
@@ -119,6 +129,18 @@ public class RequestPasswordResetTests
     public async Task ExecuteAsync_WithABlockedUser_StoresNothingAndSendsNothing()
     {
         StoreUser(UserStatus.Blocked);
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(new RequestPasswordResetRequest("person@life.test"));
+
+        _resets.DidNotReceiveWithAnyArgs().Add(default!);
+        await _sender.DidNotReceiveWithAnyArgs().SendAsync(default!, default);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAnUnverifiedEmail_StoresNothingAndSendsNothing()
+    {
+        StoreUser(UserStatus.Pending, emailVerified: false);
         var sut = CreateSut();
 
         await sut.ExecuteAsync(new RequestPasswordResetRequest("person@life.test"));

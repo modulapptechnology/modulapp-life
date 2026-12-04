@@ -25,13 +25,16 @@ public sealed class ResetPassword(
                 var token = await resets.FindByHashAsync(tokenHash, innerToken);
                 var now = timeProvider.GetUtcNow().UtcDateTime;
 
-                if (token?.User is null || token.User.Status == UserStatus.Blocked || !token.CanBeUsed(now))
+                if (token?.User is null
+                    || token.User.Status == UserStatus.Blocked
+                    || token.User.EmailVerifiedAt is null
+                    || !token.CanBeUsed(now))
                 {
                     return false;
                 }
 
                 token.MarkUsed(now);
-                token.User.ResetPassword(passwordHasher.Hash(request.NewPassword), now);
+                token.User.ResetPassword(passwordHasher.Hash(request.NewPassword));
 
                 foreach (var session in await refreshTokens.ListActiveByUserAsync(token.UserId, innerToken))
                 {

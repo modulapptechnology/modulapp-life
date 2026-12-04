@@ -17,6 +17,7 @@ public class ProtectedByDefaultTests(ApiFactory api)
         "POST api/v{version:apiVersion}/Auth/logout",
         "POST api/v{version:apiVersion}/Auth/refresh",
         "POST api/v{version:apiVersion}/Auth/register",
+        "POST api/v{version:apiVersion}/Auth/resend-verification-code",
         "POST api/v{version:apiVersion}/Auth/reset-password",
         "POST api/v{version:apiVersion}/Auth/verify-email",
     ];

@@ -104,6 +104,19 @@ public class ResetPasswordTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_WithAnUnverifiedEmail_ReturnsFalseAndKeepsThePassword()
+    {
+        var user = NewUser(UserStatus.Pending);
+        user.EmailVerifiedAt = null;
+        var token = StoreToken(user);
+        var sut = CreateSut();
+
+        var reset = await sut.ExecuteAsync(new ResetPasswordRequest("plain-token", "Abcdefgh12"));
+
+        Assert.Equal((false, "old-hash", null), (reset, user.PasswordHash, token.UsedAt));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WithAnExpiredToken_ReturnsFalseAndKeepsThePassword()
     {
         var user = NewUser();

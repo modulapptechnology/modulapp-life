@@ -3,6 +3,7 @@ import {
   FORGOT_PASSWORD_ROUTE,
   RESET_PASSWORD_ROUTE,
   REGISTER_ROUTE,
+  RESEND_CODE_ROUTE,
   VERIFY_EMAIL_ROUTE,
   createAuthService,
 } from './authService';
@@ -34,6 +35,15 @@ describe('createAuthService', () => {
     expect(post).toHaveBeenCalledWith(VERIFY_EMAIL_ROUTE, {
       body: { email: 'ana@correo.com', code: '123456' },
     });
+  });
+
+  it('reenvía el código de verificación con el correo sin espacios', async () => {
+    const { client, post } = createClient();
+    const servicio = createAuthService(client);
+
+    await servicio.resendVerificationCode(' ana@correo.com ');
+
+    expect(post).toHaveBeenCalledWith(RESEND_CODE_ROUTE, { body: { email: 'ana@correo.com' } });
   });
 
   it('solicita el enlace de recuperación con el correo sin espacios', async () => {

@@ -18,6 +18,8 @@ public class RegistrationTests(ApiFactory api)
 
     private const string _verifyRoute = "/api/v1/Auth/verify-email";
 
+    private const string _resendRoute = "/api/v1/Auth/resend-verification-code";
+
     private const string _validPassword = "Abcdefgh12";
 
     private static Task<HttpResponseMessage> RegisterAsync(HttpClient client)
@@ -261,6 +263,71 @@ public class RegistrationTests(ApiFactory api)
         var response = await VerifyAsync(client, "nobody@life.test", "123456");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResendVerificationCode_ForAnUnverifiedUser_Returns202AndSendsANewCodeThatVerifiesTheEmail()
+    {
+        var (client, users, sender) = CreateClient();
+        await RegisterAsync(client);
+
+        var response = await client.PostAsJsonAsync(_resendRoute, new { email = "person@life.test" });
+
+        var verification = await VerifyAsync(client, "person@life.test", sender.Sent.Last().Token);
+        Assert.Equal(
+            (HttpStatusCode.Accepted, 2, HttpStatusCode.NoContent, UserStatus.Active),
+            (response.StatusCode, sender.Sent.Count, verification.StatusCode, users.Users.Single().Status));
+    }
+
+    [Fact]
+    public async Task ResendVerificationCode_ForAnUnknownEmail_Returns202AndSendsNothing()
+    {
+        var (client, _, sender) = CreateClient();
+
+        var response = await client.PostAsJsonAsync(_resendRoute, new { email = "nobody@life.test" });
+
+        Assert.Equal((HttpStatusCode.Accepted, 0), (response.StatusCode, sender.Sent.Count));
+    }
+
+    [Fact]
+    public async Task ResendVerificationCode_ForAVerifiedUser_Returns202AndSendsNothingNew()
+    {
+        var (client, _, sender) = CreateClient();
+        await RegisterAsync(client);
+        await VerifyAsync(client, "person@life.test", sender.Sent.Single().Token);
+
+        var response = await client.PostAsJsonAsync(_resendRoute, new { email = "person@life.test" });
+
+        Assert.Equal((HttpStatusCode.Accepted, 1), (response.StatusCode, sender.Sent.Count));
+    }
+
+    [Fact]
+    public async Task ResendVerificationCode_WithInvalidEmail_Returns400WithTheEmailField()
+    {
+        var (client, _, _) = CreateClient();
+
+        var response = await client.PostAsJsonAsync(_resendRoute, new { email = "not-an-email" });
+
+        var errors = await ReadErrorsAsync(response);
+        Assert.Equal((HttpStatusCode.BadRequest, true), (response.StatusCode, errors.ContainsKey("Email")));
+    }
+
+    [Fact]
+    public async Task ResendVerificationCode_WhenThePermitLimitIsExceeded_Returns429()
+    {
+        var (client, _, _) = CreateClient(settings => settings["RateLimiting:Registration:PermitLimit"] = "2");
+        var body = new { email = "person@life.test" };
+
+        var statuses = new List<HttpStatusCode>();
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            statuses.Add((await client.PostAsJsonAsync(_resendRoute, body)).StatusCode);
+        }
+
+        Assert.Equal(
+            [HttpStatusCode.Accepted, HttpStatusCode.Accepted, HttpStatusCode.TooManyRequests],
+            statuses);
     }
 
     [Fact]

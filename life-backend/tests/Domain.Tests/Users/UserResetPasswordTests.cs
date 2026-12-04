@@ -11,7 +11,7 @@ public class UserResetPasswordTests
     {
         var user = new User { PasswordHash = "old-hash", EmailVerifiedAt = _now.AddDays(-1) };
 
-        user.ResetPassword("new-hash", _now);
+        user.ResetPassword("new-hash");
 
         Assert.Equal("new-hash", user.PasswordHash);
     }
@@ -26,19 +26,19 @@ public class UserResetPasswordTests
             EmailVerifiedAt = _now.AddDays(-1),
         };
 
-        user.ResetPassword("new-hash", _now);
+        user.ResetPassword("new-hash");
 
         Assert.Equal((0, null), (user.FailedLoginAttempts, user.LockedUntil));
     }
 
     [Fact]
-    public void ResetPassword_WhenTheEmailWasNotVerified_VerifiesItAndActivatesTheUser()
+    public void ResetPassword_WhenTheEmailWasNotVerified_DoesNotVerifyIt()
     {
         var user = new User { Status = UserStatus.Pending };
 
-        user.ResetPassword("new-hash", _now);
+        user.ResetPassword("new-hash");
 
-        Assert.Equal((_now, UserStatus.Active), (user.EmailVerifiedAt, user.Status));
+        Assert.Equal((null, UserStatus.Pending), (user.EmailVerifiedAt, user.Status));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class UserResetPasswordTests
         var verifiedAt = _now.AddDays(-3);
         var user = new User { Status = UserStatus.Active, EmailVerifiedAt = verifiedAt };
 
-        user.ResetPassword("new-hash", _now);
+        user.ResetPassword("new-hash");
 
         Assert.Equal(verifiedAt, user.EmailVerifiedAt);
     }
