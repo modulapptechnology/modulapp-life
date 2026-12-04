@@ -6,11 +6,11 @@ public sealed class FakeEmailTransport(params Exception?[] outcomes) : IEmailTra
 {
     private readonly Queue<Exception?> _outcomes = new(outcomes);
 
-    public List<(string To, string Subject, string Body)> Sent { get; } = [];
+    public List<(string To, RenderedEmail Email)> Sent { get; } = [];
 
     public int Attempts { get; private set; }
 
-    public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken = default)
+    public Task SendAsync(string to, RenderedEmail email, CancellationToken cancellationToken = default)
     {
         Attempts++;
 
@@ -19,7 +19,7 @@ public sealed class FakeEmailTransport(params Exception?[] outcomes) : IEmailTra
             return Task.FromException(failure);
         }
 
-        Sent.Add((to, subject, body));
+        Sent.Add((to, email));
 
         return Task.CompletedTask;
     }

@@ -68,9 +68,9 @@ public class EmailTemplateRendererTests
             (subject, true, true, false),
             (
                 rendered.Subject,
-                rendered.Body.Contains("https://life.test/reset?token=abc", StringComparison.Ordinal),
-                rendered.Body.Contains(expiration, StringComparison.Ordinal),
-                rendered.Body.Contains('{', StringComparison.Ordinal)));
+                rendered.TextBody.Contains("https://life.test/reset?token=abc", StringComparison.Ordinal),
+                rendered.TextBody.Contains(expiration, StringComparison.Ordinal),
+                rendered.TextBody.Contains('{', StringComparison.Ordinal)));
     }
 
     [Theory]
@@ -85,9 +85,154 @@ public class EmailTemplateRendererTests
         Assert.Equal(
             (true, true, false),
             (
-                rendered.Body.Contains("123456", StringComparison.Ordinal),
-                rendered.Body.Contains(expectedPart, StringComparison.Ordinal),
-                rendered.Body.Contains('{')));
+                rendered.TextBody.Contains("123456", StringComparison.Ordinal),
+                rendered.TextBody.Contains(expectedPart, StringComparison.Ordinal),
+                rendered.TextBody.Contains('{')));
+    }
+
+    [Theory]
+    [InlineData(EmailTemplate.EmailVerification, "es")]
+    [InlineData(EmailTemplate.EmailVerification, "en")]
+    [InlineData(EmailTemplate.PasswordReset, "es")]
+    [InlineData(EmailTemplate.PasswordReset, "en")]
+    [InlineData(EmailTemplate.PasswordChanged, "es")]
+    [InlineData(EmailTemplate.PasswordChanged, "en")]
+    public void Render_WithEveryTemplateAndLanguage_ProducesSelfContainedHtmlAndPlainText(
+        EmailTemplate template,
+        string language)
+    {
+        var values = new Dictionary<string, string>
+        {
+            [EmailValueKeys.Code] = "123456",
+            [EmailValueKeys.Link] = "https://life.test/reset?token=abc",
+            [EmailValueKeys.Minutes] = "15",
+        };
+        var message = new EmailMessage("person@life.test", template, values, language);
+
+        var rendered = _renderer.Render(message);
+
+        Assert.Equal(
+            (true, true, true, true, false, false, false, false),
+            (
+                rendered.HtmlBody.StartsWith("<!DOCTYPE html>", StringComparison.Ordinal),
+                rendered.HtmlBody.Contains($"<html lang=\"{language}\">", StringComparison.Ordinal),
+                rendered.HtmlBody.Contains("ModulApp Life", StringComparison.Ordinal),
+                rendered.TextBody.Contains("ModulApp Life", StringComparison.Ordinal),
+                rendered.HtmlBody.Contains('{'),
+                rendered.TextBody.Contains('<'),
+                rendered.HtmlBody.Contains("<script", StringComparison.OrdinalIgnoreCase),
+                rendered.HtmlBody.Contains("<img", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    [Theory]
+    [InlineData("es", "Restablecer contraseña")]
+    [InlineData("en", "Reset password")]
+    public void Render_WithThePasswordResetTemplate_ShowsTheButtonAndTheLinkAsText(string locale, string label)
+    {
+        var values = new Dictionary<string, string>
+        {
+            [EmailValueKeys.Link] = "https://life.test/reset?a=1&token=abc",
+            [EmailValueKeys.Minutes] = "15",
+        };
+        var message = new EmailMessage("person@life.test", EmailTemplate.PasswordReset, values, locale);
+
+        var rendered = _renderer.Render(message);
+
+        Assert.Equal(
+            (true, true, true),
+            (
+                rendered.HtmlBody.Contains(
+                    "<a href=\"https://life.test/reset?a=1&amp;token=abc\"",
+                    StringComparison.Ordinal),
+                rendered.HtmlBody.Contains($">{label}</a>", StringComparison.Ordinal),
+                rendered.HtmlBody.Contains(
+                    "word-break:break-all;color:#111827;\">https://life.test/reset?a=1&amp;token=abc</p>",
+                    StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Render_WithAVerificationCode_ShowsItHighlightedInTheHtml()
+    {
+        var message = Build("en");
+
+        var rendered = _renderer.Render(message);
+
+        Assert.Contains("letter-spacing:8px;color:#4338CA;\">123456</p>", rendered.HtmlBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WithSpecialCharactersInTheValues_EscapesTheHtmlAndKeepsThePlainText()
+    {
+        var values = new Dictionary<string, string>
+        {
+            [EmailValueKeys.Code] = "<script>alert(\"x\")</script>&",
+            [EmailValueKeys.Minutes] = "<b>15</b>",
+        };
+        var message = new EmailMessage("person@life.test", EmailTemplate.EmailVerification, values, "en");
+
+        var rendered = _renderer.Render(message);
+
+        Assert.Equal(
+            (false, false, true, true),
+            (
+                rendered.HtmlBody.Contains("<script>", StringComparison.Ordinal),
+                rendered.HtmlBody.Contains("<b>15</b>", StringComparison.Ordinal),
+                rendered.HtmlBody.Contains(
+                    "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;",
+                    StringComparison.Ordinal),
+                rendered.TextBody.Contains("<script>alert(\"x\")</script>&", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Render_WithALinkThatBreaksOutOfTheAttribute_DoesNotInjectContent()
+    {
+        var values = new Dictionary<string, string>
+        {
+            [EmailValueKeys.Link] = "https://life.test/\" onclick=\"alert(1)",
+            [EmailValueKeys.Minutes] = "15",
+        };
+        var message = new EmailMessage("person@life.test", EmailTemplate.PasswordReset, values, "en");
+
+        var rendered = _renderer.Render(message);
+
+        Assert.DoesNotContain("\" onclick=\"", rendered.HtmlBody, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("not a link")]
+    [InlineData("")]
+    public void Render_WithALinkThatIsNotWeb_DoesNotShowTheButton(string link)
+    {
+        var values = new Dictionary<string, string>
+        {
+            [EmailValueKeys.Link] = link,
+            [EmailValueKeys.Minutes] = "15",
+        };
+        var message = new EmailMessage("person@life.test", EmailTemplate.PasswordReset, values, "en");
+
+        var rendered = _renderer.Render(message);
+
+        Assert.DoesNotContain("<a href", rendered.HtmlBody, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Render_WithAValueThatLooksLikeAPlaceholder_KeepsItLiteral()
+    {
+        var values = new Dictionary<string, string>
+        {
+            [EmailValueKeys.Code] = "{minutes}",
+            [EmailValueKeys.Minutes] = "15",
+        };
+        var message = new EmailMessage("person@life.test", EmailTemplate.EmailVerification, values, "en");
+
+        var rendered = _renderer.Render(message);
+
+        Assert.Equal(
+            (true, true),
+            (
+                rendered.TextBody.Contains("{minutes}", StringComparison.Ordinal),
+                rendered.TextBody.Contains("expires in 15 minutes", StringComparison.Ordinal)));
     }
 
     [Fact]
