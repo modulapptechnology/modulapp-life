@@ -32,6 +32,8 @@ function createClient(result: TranslationBundle | Error): TranslationClient {
   };
 }
 
+const NO_RETRIES = { retryCount: 0, warn: jest.fn() };
+
 afterEach(() => setTranslationSource(undefined));
 
 describe('translationStore', () => {
@@ -64,7 +66,7 @@ describe('translationStore', () => {
 
   it('usa la caché local cuando no hay conexión', async () => {
     const storage = createStorage({ [CACHE_KEY]: JSON.stringify(bundle('v1', 'Quehaceres')) });
-    const store = createTranslationStore(storage, createClient(new Error('sin red')));
+    const store = createTranslationStore(storage, createClient(new Error('sin red')), NO_RETRIES);
 
     await store.start('es');
 
@@ -72,7 +74,11 @@ describe('translationStore', () => {
   });
 
   it('queda listo con el texto local cuando no hay caché ni conexión', async () => {
-    const store = createTranslationStore(createStorage(), createClient(new Error('sin red')));
+    const store = createTranslationStore(
+      createStorage(),
+      createClient(new Error('sin red')),
+      NO_RETRIES,
+    );
 
     await store.start('es');
 
@@ -92,7 +98,7 @@ describe('translationStore', () => {
 
   it('conserva el paquete vigente cuando la descarga falla', async () => {
     const storage = createStorage({ [CACHE_KEY]: JSON.stringify(bundle('v1', 'Quehaceres')) });
-    const store = createTranslationStore(storage, createClient(new Error('sin red')));
+    const store = createTranslationStore(storage, createClient(new Error('sin red')), NO_RETRIES);
 
     await store.start('es');
     await store.refresh('es');
@@ -173,5 +179,91 @@ describe('translationStore', () => {
     await store.start('es');
 
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('reintenta con una espera que se duplica hasta que el servicio responde', async () => {
+    const client = createClient(bundle('v1', 'Quehaceres'));
+    (client.fetchBundle as jest.Mock)
+      .mockRejectedValueOnce(new Error('sin red'))
+      .mockRejectedValueOnce(new Error('sin red'));
+    const wait = jest.fn(() => Promise.resolve());
+    const store = createTranslationStore(createStorage(), client, { wait, warn: jest.fn() });
+
+    await store.start('es');
+    await store.refresh('es');
+
+    expect([wait.mock.calls, translate('module.tasks', 'es')]).toEqual([
+      [[1000], [2000]],
+      'Quehaceres',
+    ]);
+  });
+
+  it('se detiene en el límite de reintentos y conserva el texto local', async () => {
+    const client = createClient(new Error('sin red'));
+    const wait = jest.fn(() => Promise.resolve());
+    const store = createTranslationStore(createStorage(), client, {
+      wait,
+      warn: jest.fn(),
+      circuitFailureThreshold: 10,
+    });
+
+    await store.start('es');
+    await store.refresh('es');
+
+    expect([
+      (client.fetchBundle as jest.Mock).mock.calls.length,
+      wait.mock.calls,
+      translate('module.tasks', 'es'),
+    ]).toEqual([4, [[1000], [2000], [4000]], 'Tareas']);
+  });
+
+  it('abre el circuito tras varios fallos seguidos y no consulta hasta que pasa el corte', async () => {
+    const client = createClient(new Error('sin red'));
+    let time = 0;
+    const store = createTranslationStore(createStorage(), client, {
+      wait: () => Promise.resolve(),
+      warn: jest.fn(),
+      now: () => time,
+      circuitFailureThreshold: 2,
+      circuitBreakMs: 60000,
+    });
+    await store.refresh('es');
+    const callsWhenOpened = (client.fetchBundle as jest.Mock).mock.calls.length;
+
+    await store.refresh('es');
+    time = 61000;
+    await store.refresh('es');
+
+    expect([callsWhenOpened, (client.fetchBundle as jest.Mock).mock.calls.length]).toEqual([2, 3]);
+  });
+
+  it('registra cada fallo del servicio sin incluir la clave de API', async () => {
+    const warn = jest.fn();
+    const store = createTranslationStore(
+      createStorage(),
+      createClient(new Error('X-Api-Key: secreto')),
+      {
+        retryCount: 1,
+        wait: () => Promise.resolve(),
+        warn,
+      },
+    );
+
+    await store.refresh('es');
+
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('secreto');
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('no retrasa el arranque con los reintentos: queda listo tras el primer intento', async () => {
+    const client = createClient(new Error('sin red'));
+    let release: () => void = () => undefined;
+    const wait = jest.fn(() => new Promise<void>((resolve) => (release = resolve)));
+    const store = createTranslationStore(createStorage(), client, { wait, warn: jest.fn() });
+
+    await store.start('es');
+
+    expect([store.getState().ready, wait.mock.calls.length]).toEqual([true, 1]);
+    release();
   });
 });
