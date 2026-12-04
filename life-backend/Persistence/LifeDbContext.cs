@@ -1,3 +1,4 @@
+using Life.Domain.Agenda;
 using Life.Domain.Audit;
 using Life.Domain.Sync;
 using Life.Domain.Tasks;
@@ -39,6 +40,12 @@ public class LifeDbContext(
     public DbSet<TaskRecurrence> TaskRecurrences => Set<TaskRecurrence>();
 
     public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
+
+    public DbSet<Event> Events => Set<Event>();
+
+    public DbSet<EventRecurrence> EventRecurrences => Set<EventRecurrence>();
+
+    public DbSet<EventTaskLink> EventTaskLinks => Set<EventTaskLink>();
 
     public DbSet<SyncOperationLog> SyncOperationLogs => Set<SyncOperationLog>();
 
