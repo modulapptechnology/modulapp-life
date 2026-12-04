@@ -59,7 +59,11 @@ public class MigrationsTests : IAsyncLifetime
 
         Assert.Equal(
             [
+                "AuditEvents",
                 "EmailVerificationTokens",
+                "EventRecurrences",
+                "Events",
+                "EventTaskLinks",
                 "ExternalAccounts",
                 "LoginAttempts",
                 "PasswordResetTokens",

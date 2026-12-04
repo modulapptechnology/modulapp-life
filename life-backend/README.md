@@ -326,6 +326,18 @@ Todas las claves foráneas son obligatorias, con borrado `Restrict` e índice, y
 
 Las claves foráneas tienen borrado `Restrict` e índice. Los índices de `Tasks` son `IX_Tasks_WorkspaceId_Status`, `IX_Tasks_WorkspaceId_DueAt` e `IX_Tasks_WorkspaceId_PlannedAt`. Cada columna `enum` tiene su `CHECK` (`CK_Tasks_Status`, `CK_Tasks_Priority`, `CK_TaskRecurrences_Frequency`, `CK_TaskLinks_TargetType`), y además `CK_TaskRecurrences_Interval` (`"Interval" >= 1`), `CK_Tasks_Dates` (el vencimiento no es anterior a la planificación) y `CK_Tasks_Parent` (una tarea no es su propia subtarea). Que el responsable sea miembro del espacio de trabajo de la tarea lo garantiza la lógica de negocio, no la base, igual que el propietario de un espacio en "Modelo de espacios de trabajo". La migración es `AddTasksTables`; además de las tablas crea el trigger `TR_<Tabla>_SyncVersion` de cada una, que EF no genera.
 
+### Modelo de eventos de agenda
+
+`Event`, `EventRecurrence` y `EventTaskLink` (`Domain/Agenda`) heredan de `BaseEntity` (GUID, auditoría, eliminación lógica, `xmin` y `SyncVersion`). Se guardan en las tablas `Events`, `EventRecurrences` y `EventTaskLinks`, configuradas en `Persistence/Configuration` y expuestas en `LifeDbContext` (`Events`, `EventRecurrences`, `EventTaskLinks`). Este modelo no incluye API ni lógica de negocio.
+
+| Entidad | Campos y reglas |
+|---|---|
+| `Event` | `Title` (obligatorio, hasta 300), `Description` (opcional, hasta 4000), `StartAt` y `EndAt` (obligatorios, en UTC), `IsAllDay` (día completo), `TimeZone` (obligatoria, hasta 100: el identificador IANA de la zona original, por ejemplo `America/Bogota`; `UTC` por defecto), `WorkspaceId` y `AuthorId` (obligatorios, con clave foránea a `Workspaces` y a `Users`), y `UpdatedById` y `DeletedById` (opcionales, clave foránea a `Users`, como en las tareas). Un evento sin espacio de trabajo, o cuyo fin es anterior al inicio, lo rechaza la base. Un evento puede terminar en el mismo instante en que empieza. |
+| `EventRecurrence` | `EventId`, `Frequency` (`EventRecurrenceFrequency`: `Daily`, `Weekly`, `Monthly`, `Yearly`; `Daily` por defecto), `Interval` (1 o más) y `EndsAt` (opcional). Índice único `EventId` filtrado `"IsDeleted" = false`: un evento tiene como máximo una regla de recurrencia activa. |
+| `EventTaskLink` | `EventId` y `TaskId`, con clave foránea a `Events` y a `Tasks`. Vincula un evento con las tareas relacionadas; un evento sin filas no tiene tareas vinculadas. Índice único `(EventId, TaskId)` filtrado `"IsDeleted" = false` y un índice por `TaskId`. Es independiente de `TaskLink` con destino `Event`, que no se modifica. |
+
+Las fechas se guardan en UTC junto con la zona horaria original, para mostrarlas en la hora local del evento. Las claves foráneas tienen borrado `Restrict` e índice. Los índices de `Events` son `IX_Events_WorkspaceId_StartAt` e `IX_Events_WorkspaceId_EndAt`: una consulta por espacio y rango de fechas (`StartAt` menor que el fin del rango y `EndAt` mayor que su inicio) usa alguno de los dos. Las restricciones son `CK_Events_Dates` (`"EndAt" >= "StartAt"`), `CK_EventRecurrences_Frequency` (el `enum` tiene su `CHECK`) y `CK_EventRecurrences_Interval` (`"Interval" >= 1`). La migración es `AddEventsTables`; además de las tablas crea el trigger `TR_<Tabla>_SyncVersion` de cada una, que EF no genera.
+
 ### Creación de espacios de trabajo
 
 `POST /api/v1/workspaces` (`WorkspacesController`) crea un espacio. Exige sesión (no lleva `[AllowAnonymous]`) y toma al creador del token con `ClaimsPrincipalExtensions.GetUserId()`, nunca del cuerpo.
