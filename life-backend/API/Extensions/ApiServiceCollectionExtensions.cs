@@ -14,6 +14,8 @@ public static class ApiServiceCollectionExtensions
 {
     public const string CorsPolicyName = "AllowedOrigins";
 
+    public const string CorrelationIdProblemKey = "correlationId";
+
     public const string RegistrationRateLimitPolicy = "Registration";
 
     public const string LoginRateLimitPolicy = "Login";
@@ -60,11 +62,26 @@ public static class ApiServiceCollectionExtensions
         });
         services.AddHttpContextAccessor();
         services.AddSingleton<ICorrelationIdAccessor, HttpCorrelationIdAccessor>();
+        services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+        {
+            var correlationId = context.HttpContext.RequestServices
+                .GetRequiredService<ICorrelationIdAccessor>().CorrelationId;
+
+            if (correlationId is not null)
+            {
+                context.ProblemDetails.Extensions[CorrelationIdProblemKey] = correlationId;
+            }
+        });
         services.AddRateLimiting(configuration);
 
         var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
         services.AddCors(options => options.AddPolicy(CorsPolicyName, policy =>
-            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+            policy
+                .WithOrigins(allowedOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials()
+                .WithExposedHeaders(HttpCorrelationIdAccessor.HeaderName)));
 
         return services;
     }

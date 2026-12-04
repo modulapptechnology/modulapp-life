@@ -60,4 +60,25 @@ public class HttpCorrelationIdAccessorTests
 
         Assert.Equal("trace-123", correlationId);
     }
+
+    [Fact]
+    public void CorrelationId_ReadTwiceInTheSameRequest_ReturnsTheSameValue()
+    {
+        var sut = CreateSut(header: null);
+
+        var first = sut.CorrelationId;
+        var second = sut.CorrelationId;
+
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void CorrelationId_WithoutAnHttpContext_ReturnsNull()
+    {
+        var sut = new HttpCorrelationIdAccessor(new HttpContextAccessor());
+
+        var correlationId = sut.CorrelationId;
+
+        Assert.Null(correlationId);
+    }
 }

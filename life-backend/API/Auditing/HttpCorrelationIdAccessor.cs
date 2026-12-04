@@ -8,19 +8,32 @@ public sealed class HttpCorrelationIdAccessor(IHttpContextAccessor httpContextAc
 {
     public const string HeaderName = "X-Correlation-Id";
 
+    private const string _itemKey = "Life.CorrelationId";
+
     public string? CorrelationId
     {
         get
         {
             var http = httpContextAccessor.HttpContext;
-            var supplied = http?.Request.Headers[HeaderName].FirstOrDefault();
 
-            if (IsValid(supplied))
+            if (http is null)
             {
-                return supplied;
+                return null;
             }
 
-            return Activity.Current?.TraceId.ToString() ?? http?.TraceIdentifier;
+            // Resolved once per request so the logs, the audit and the response all share the same value.
+            if (http.Items[_itemKey] is string resolved)
+            {
+                return resolved;
+            }
+
+            var supplied = http.Request.Headers[HeaderName].FirstOrDefault();
+            var correlationId = IsValid(supplied)
+                ? supplied
+                : Activity.Current?.TraceId.ToString() ?? http.TraceIdentifier;
+            http.Items[_itemKey] = correlationId;
+
+            return correlationId;
         }
     }
 
