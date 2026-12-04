@@ -51,7 +51,7 @@ public class TranslationRegistrationTests
         var options = provider.GetRequiredService<TranslationOptions>();
 
         Assert.Equal(
-            (typeof(HttpTranslationSource), "http://translation.test/root/"),
+            (typeof(ResilientTranslationSource), "http://translation.test/root/"),
             (provider.GetRequiredService<ITranslationSource>().GetType(), options.BaseUrl!.AbsoluteUri));
     }
 
@@ -69,6 +69,34 @@ public class TranslationRegistrationTests
             ("Translation:BaseUrl", baseUrl),
             ("Translation:ApplicationId", applicationId),
             ("Translation:ApiKey", apiKey));
+
+        Assert.Throws<InvalidOperationException>(act);
+    }
+
+    [Fact]
+    public void AddInfrastructure_WithoutResilienceSettings_UsesTheDefaultRetriesAndCircuit()
+    {
+        using var provider = BuildProvider();
+
+        var options = provider.GetRequiredService<TranslationOptions>();
+
+        Assert.Equal(
+            (3, TimeSpan.FromSeconds(1), 5, TimeSpan.FromSeconds(60)),
+            (
+                options.RetryCount,
+                options.EffectiveRetryDelay,
+                options.CircuitFailureThreshold,
+                options.EffectiveCircuitBreakDuration));
+    }
+
+    [Theory]
+    [InlineData("Translation:RetryCount")]
+    [InlineData("Translation:RetryDelaySeconds")]
+    [InlineData("Translation:CircuitFailureThreshold")]
+    [InlineData("Translation:CircuitBreakSeconds")]
+    public void AddInfrastructure_WithANonPositiveResilienceSetting_ThrowsInvalidOperationException(string key)
+    {
+        var act = () => BuildProvider((key, "0"));
 
         Assert.Throws<InvalidOperationException>(act);
     }
