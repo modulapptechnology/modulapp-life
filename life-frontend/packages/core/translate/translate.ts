@@ -318,11 +318,34 @@ const dictionaries: Record<Language, Record<string, string>> = {
   },
 };
 
+export type TranslationParams = Record<string, string | number>;
+export type TranslationSource = (key: string, language: Language) => string | undefined;
+
+let remoteSource: TranslationSource | undefined;
+
+// Los textos de ModulApp Translation tienen prioridad; el diccionario local es el respaldo.
+export function setTranslationSource(source: TranslationSource | undefined): void {
+  remoteSource = source;
+}
+
 export function detectLanguage(): Language {
   return Intl.DateTimeFormat().resolvedOptions().locale.startsWith('en') ? 'en' : 'es';
 }
 
-// TEMPORAL: se reemplaza por ModulApp Translation; el resto del código solo depende de esta firma.
-export function translate(key: string, language: Language = detectLanguage()): string {
-  return dictionaries[language][key] ?? key;
+export function interpolate(text: string, params?: TranslationParams): string {
+  if (!params) {
+    return text;
+  }
+  return text.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
+    name in params ? String(params[name]) : placeholder,
+  );
+}
+
+// Una clave sin traducción remota usa el diccionario local; sin ninguno, devuelve la clave.
+export function translate(
+  key: string,
+  language: Language = detectLanguage(),
+  params?: TranslationParams,
+): string {
+  return interpolate(remoteSource?.(key, language) ?? dictionaries[language][key] ?? key, params);
 }

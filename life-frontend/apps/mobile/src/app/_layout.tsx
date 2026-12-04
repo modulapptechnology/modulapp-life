@@ -3,17 +3,20 @@ import { Audiowide_400Regular } from '@expo-google-fonts/audiowide';
 import { Comfortaa_400Regular, Comfortaa_700Bold, useFonts } from '@expo-google-fonts/comfortaa';
 import {
   appearanceStore,
+  detectLanguage,
   resolveReturnPath,
   session,
   translate,
   useAppearance,
   useSession,
+  useTranslations,
 } from '@life/core';
 import { ModulMessagesProvider, ModulView, ModulSplash, ThemeProvider } from '@life/ui';
 import { router, Stack, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connectivityMonitor } from '../services/connectivity/connectivity';
 import { sessionManager } from '../services/session/session';
+import { translationStore } from '../services/translation/translationStore';
 import { workspaceStore } from '../services/workspace/workspaceStore';
 export const unstable_settings = {
   anchor: 'welcome',
@@ -31,9 +34,14 @@ const PUBLIC_PATHS = [
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Audiowide_400Regular, Comfortaa_400Regular, Comfortaa_700Bold });
   const appearance = useAppearance(appearanceStore);
+  const { ready: translationsReady } = useTranslations(translationStore);
   const { user, restoring, entering } = useSession(session);
   const pathname = usePathname();
   const returnTo = useRef<string | null>(null);
+
+  useEffect(() => {
+    void translationStore.start(detectLanguage());
+  }, []);
 
   useEffect(() => {
     void sessionManager.restore();
@@ -57,7 +65,7 @@ export default function RootLayout() {
 
   useEffect(() => connectivityMonitor.start(), []);
 
-  if (!fontsLoaded || restoring) return null;
+  if (!fontsLoaded || restoring || !translationsReady) return null;
 
   if (entering) {
     return (

@@ -113,7 +113,7 @@ La app tiene tres entornos. Cada uno tiene un archivo versionado con sus variabl
 | Pruebas | `.env.test` | `test` | `http://localhost:5042` |
 | Producción | `.env.production` | `production` | `https://api.life.example.com` (marcador: se reemplaza por la URL real al aprovisionar producción) |
 
-Las variables `EXPO_PUBLIC_*` se incrustan en el código de la app y son visibles para cualquiera que la instale, por eso solo llevan valores públicos como la URL de la API; nunca contraseñas, claves ni tokens. Cualquier valor sensible vive en el backend o en los secretos de CI de GitHub Actions (ver el README del backend).
+Las variables `EXPO_PUBLIC_*` se incrustan en el código de la app y son visibles para cualquiera que la instale, por eso solo llevan valores públicos como la URL de la API; nunca contraseñas, claves ni tokens. Cualquier valor sensible vive en el backend o en los secretos de CI de GitHub Actions (ver el README del backend). Única excepción: la clave de API de ModulApp Translation (`EXPO_PUBLIC_TRANSLATION_API_KEY`), que identifica a la aplicación consumidora, solo da acceso de lectura a sus propios textos publicados y se rota desde el panel de Translation; va únicamente en `.env.local` o en los secretos de CI, nunca en un `.env` versionado.
 
 Se mantiene el prefijo `EXPO_PUBLIC_` también en la web (`envPrefix` de Vite) para que las tres apps compartan variables; no se usa `VITE_*`.
 
@@ -190,6 +190,24 @@ Los métodos `get`, `post`, `put`, `patch` y `delete` nunca lanzan excepciones: 
 | `cancelled` | quien llama canceló la petición |
 
 `problem` sigue el formato de error estandarizado de la API (`title`, `detail`, `errors`). Ante un `401`, si el cliente recibe `refreshSession`, la ejecuta (una sola vez aunque haya varias peticiones a la vez) y repite la petición una vez; si no hay renovación o el `401` persiste, llama a `onSessionExpired`. Mostrar los errores en pantalla corresponde a cada vista.
+## Traducciones (ModulApp Translation)
+
+Los textos visibles se obtienen de ModulApp Translation en las tres apps. Todo el código sigue llamando a `translate(clave, idioma?, parámetros?)` de `@life/core`; lo que cambia es de dónde sale el texto.
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| `createTranslationClient` / `createRemoteTranslationClient` | `packages/core/translationClient` | Pide `GET /api/v1/applications/{applicationId}/translations/{idioma}` con la clave de API en la cabecera `X-Api-Key` (tiempo de espera de 5 s) y devuelve los textos del idioma junto con la versión publicada de cada catálogo. |
+| `createTranslationStore` | `packages/core/translationStore` | Lee la caché local, consulta el servicio, la actualiza y registra la fuente que usa `translate`. |
+| `useTranslations` | `packages/core/useTranslations` | Indica si el store está listo; la raíz de cada app no pinta nada hasta entonces. |
+| `translationStore` | `apps/mobile/src/services/translation` y `apps/web/src/services/translation` | Conecta el store con el almacenamiento de cada plataforma. |
+
+- **Variables**: `EXPO_PUBLIC_TRANSLATION_URL` (URL de la API de Translation), `EXPO_PUBLIC_TRANSLATION_APPLICATION_ID` (GUID de la aplicación consumidora) y `EXPO_PUBLIC_TRANSLATION_API_KEY`. Son opcionales como conjunto: sin ninguna, la app usa los textos locales; con alguna incompleta o inválida, falla al iniciar nombrando la variable (ver «Configuración tipada»). Las plantillas `.env.example` las traen comentadas.
+- **Orden de resolución**: texto remoto del idioma activo → texto local de `translate.ts` (valor de respaldo) → la propia clave. Una clave sin traducción nunca produce un error. Si una clave existe en varios catálogos, gana la del primero (por nombre).
+- **Interpolación**: `translate('auth.verify.subtitle', language, { email })` reemplaza cada `{nombre}` por su parámetro; un marcador sin parámetro se deja tal cual.
+- **Caché**: un archivo JSON por idioma (`life.translations.<idioma>`). En móvil es un archivo en el directorio de documentos de la app (`expo-file-system`, porque `SecureStore` limita el tamaño de cada valor); en web y escritorio es `localStorage` (el escritorio empaqueta la web).
+- **Arranque**: con caché, la app arranca de inmediato con ella y consulta el servicio en segundo plano. Si la versión publicada cambió, la caché se actualiza y los textos nuevos se ven en el siguiente inicio, para no cambiar una pantalla abierta. Sin caché, la primera carga espera la respuesta (máximo 5 s). Sin conexión se usa la caché, o los textos locales si no hay.
+- **Fuera de alcance**: selector de idioma, pluralización y gestión de traducciones.
+
 ## Estado de conectividad
 
 `@life/core` expone el estado de conectividad de la app. `connectivityStore` guarda `online` (hay red **y** el servidor responde) y `useConnectivity()` devuelve `{ online, status }`, donde `status` es `offline`, `syncing` (con conexión y `pendingOperations > 0` en la sesión) o `synced`. Cualquier componente puede leerlo; el indicador visual es `ModulConnectionIndicator` (`@life/ui`), que se muestra en `MobileHeader` y en el encabezado web (y de escritorio).
@@ -454,7 +472,7 @@ npm run format:check    # comprobar sin modificar archivos
 - Los estilos se mantienen organizados y reutilizables en el tema y en las props de `@life/ui`; no se repiten valores en cada pantalla.
 - Mobile, web y escritorio comparten lo común en `packages/*`. No se duplica lógica entre plataformas; lo que difiere se separa con archivos `.web.tsx` y `.native.tsx`, y el cambio se comprueba en las plataformas afectadas.
 - Se mantiene un único layout principal reutilizable (`ModulLayoutWeb`, `ModulHeader`, `ModulSidebar`, `ModulTabBar`, etc.). Los módulos funcionales entran como vistas dentro de ese layout y no crean uno propio.
-- Los textos visibles pasan por `translate` (`@life/core`), que hoy es una implementación temporal y se reemplazará por ModulApp Translation: el resto del código solo depende de su firma, y no se crean mecanismos de traducción paralelos.
+- Los textos visibles pasan por `translate` (`@life/core`), que obtiene los textos de ModulApp Translation y usa su diccionario local como respaldo (ver «Traducciones»): no se crean mecanismos de traducción paralelos.
 - Los servicios, hooks, contextos y proveedores (`useTheme`, `useMessages`, `useSession`) se usan con sus tipos concretos, sin perder la información de tipos con `any`, `object` ni conversiones. No se agregan mecanismos de acceso alternativos cuando el proyecto ya tiene uno (proveedores y hooks para el tema y los mensajes, y el cliente de la API).
 - Los tipos se exportan e importan por el paquete (`@life/types`, `@life/ui`) y no por rutas relativas entre paquetes, para aprovechar el autocompletado y la navegación del IDE.
 - Se respeta la arquitectura actual (apps, paquetes compartidos y sistema de diseño) y la separación de responsabilidades: los paquetes no importan de las apps, y no se duplican componentes, hooks, servicios ni utilidades, ni se crean sistemas independientes para lo que ya está centralizado (tema, mensajes, traducción, sesión).
