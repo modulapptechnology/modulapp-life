@@ -28,6 +28,13 @@ public sealed class UserRepository(LifeDbContext context) : IUserRepository
         }
     }
 
+    public void AddVerificationToken(EmailVerificationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+
+        context.EmailVerificationTokens.Add(token);
+    }
+
     public Task<EmailVerificationToken?> FindLatestVerificationTokenAsync(
         string email,
         CancellationToken cancellationToken = default)

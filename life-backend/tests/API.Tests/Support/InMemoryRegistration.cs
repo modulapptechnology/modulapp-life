@@ -34,6 +34,12 @@ public sealed class InMemoryUserRepository : IUserRepository
         return Task.CompletedTask;
     }
 
+    public void AddVerificationToken(EmailVerificationToken token)
+    {
+        token.User = _usersByEmail.Values.FirstOrDefault(user => user.Id == token.UserId);
+        _tokens.Enqueue(token);
+    }
+
     public Task<EmailVerificationToken?> FindLatestVerificationTokenAsync(
         string email,
         CancellationToken cancellationToken = default)

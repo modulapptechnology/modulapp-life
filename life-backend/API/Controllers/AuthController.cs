@@ -147,6 +147,22 @@ public class AuthController(IConfiguration configuration) : ApiControllerBase
     }
 
     [AllowAnonymous]
+    [HttpPost("resend-verification-code")]
+    [EnableRateLimiting(ApiServiceCollectionExtensions.RegistrationRateLimitPolicy)]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ResendVerificationCode(
+        [FromBody] ResendVerificationCodeRequest request,
+        [FromServices] ResendVerificationCode resendVerificationCode,
+        CancellationToken cancellationToken)
+    {
+        await resendVerificationCode.ExecuteAsync(request, Request.GetPreferredLocale(), cancellationToken);
+
+        return Accepted();
+    }
+
+    [AllowAnonymous]
     [HttpPost("forgot-password")]
     [EnableRateLimiting(ApiServiceCollectionExtensions.PasswordRecoveryRateLimitPolicy)]
     [ProducesResponseType(StatusCodes.Status202Accepted)]

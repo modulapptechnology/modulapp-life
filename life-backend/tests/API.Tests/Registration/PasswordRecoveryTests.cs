@@ -58,7 +58,13 @@ public class PasswordRecoveryTests(ApiFactory api)
         });
 
         var hasher = factory.Services.GetRequiredService<IPasswordHasher>();
-        users.Seed(new User { Email = _email, PasswordHash = hasher.Hash(_oldPassword), Status = UserStatus.Active });
+        users.Seed(new User
+        {
+            Email = _email,
+            PasswordHash = hasher.Hash(_oldPassword),
+            Status = UserStatus.Active,
+            EmailVerifiedAt = DateTime.UtcNow,
+        });
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 
         return new Environment(client, users, refreshTokens, sender);

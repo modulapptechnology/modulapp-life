@@ -55,11 +55,21 @@ public class User : BaseEntity
         PasswordHash = passwordHash;
     }
 
-    public void ResetPassword(string passwordHash, DateTime now)
+    public void ResetPassword(string passwordHash)
     {
         PasswordHash = passwordHash;
         FailedLoginAttempts = 0;
         LockedUntil = null;
+    }
+
+    public void LinkExternalAccount(string provider, string providerUserId, DateTime now)
+    {
+        ExternalAccounts.Add(new ExternalAccount
+        {
+            UserId = Id,
+            Provider = provider,
+            ProviderUserId = providerUserId,
+        });
 
         if (EmailVerifiedAt is null)
         {

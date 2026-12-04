@@ -25,7 +25,7 @@ public sealed class RequestPasswordReset(
 
         var user = await users.FindByEmailAsync(request.Email.Trim(), cancellationToken);
 
-        if (user is null || user.Status == UserStatus.Blocked)
+        if (user is null || user.Status == UserStatus.Blocked || user.EmailVerifiedAt is null)
         {
             return;
         }
