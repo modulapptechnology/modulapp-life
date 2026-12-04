@@ -1,5 +1,6 @@
 using Life.Application.Common;
 using Life.Application.Sync;
+using Life.Application.Tasks;
 using Life.Application.Users;
 using Life.Application.VersionHistory;
 using Life.Application.Workspaces;
@@ -45,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IPasswordResetRepository, PasswordResetRepository>();
         services.AddScoped<IWorkspaceMembershipReader, WorkspaceMembershipReader>();
         services.AddScoped<IWorkspaceRepository, WorkspaceRepository>();
+        services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<ISyncOperationLog, SyncOperationLogRepository>();
         services.AddScoped<ISyncEntityHandler, WorkspaceSyncHandler>();
 
