@@ -1,3 +1,4 @@
+using Life.Application.Tasks;
 using Life.Domain.Tasks;
 using Life.Domain.Users;
 using Life.Domain.Workspaces;
@@ -179,5 +180,54 @@ public class TaskPersistenceTests(MigratedDatabaseFixture database)
         context.TaskLinks.Add(new TaskLink { TaskId = task.Id, TargetType = TaskLinkTarget.Event, TargetId = targetId });
 
         await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task Remove_WhenTheTaskIsDeleted_KeepsTheRowMarkedAsDeletedByTheUser()
+    {
+        await using var context = database.CreateContext();
+        var task = await SaveTaskAsync(context);
+        var repository = new TaskRepository(context);
+        var stored = await repository.FindAsync(task.WorkspaceId, task.Id);
+        stored!.DeletedById = task.AuthorId;
+        repository.Remove(stored);
+
+        await context.SaveChangesAsync();
+
+        await using var reader = database.CreateContext();
+        var row = await reader.Tasks.IgnoreQueryFilters().AsNoTracking().SingleAsync(candidate => candidate.Id == task.Id);
+        Assert.Equal((true, task.AuthorId, null), (row.IsDeleted, row.DeletedById, await new TaskRepository(reader).FindAsync(task.WorkspaceId, task.Id)));
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task FindAsync_WhenTheTaskBelongsToAnotherWorkspace_ReturnsNull()
+    {
+        await using var context = database.CreateContext();
+        var task = await SaveTaskAsync(context);
+        var repository = new TaskRepository(context);
+
+        var found = await repository.FindAsync(Guid.NewGuid(), task.Id);
+
+        Assert.Null(found);
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task ListAsync_WithStatusFilterAndPaging_ReturnsTheSliceAndTheTotalOfTheWorkspace()
+    {
+        await using var context = database.CreateContext();
+        var (author, workspace) = await SaveWorkspaceAsync(context);
+        var (_, otherWorkspace) = await SaveWorkspaceAsync(context);
+        context.Tasks.AddRange(
+            new TaskItem { Title = "A", Status = TaskItemStatus.Done, WorkspaceId = workspace.Id, AuthorId = author.Id },
+            new TaskItem { Title = "B", Status = TaskItemStatus.Done, WorkspaceId = workspace.Id, AuthorId = author.Id },
+            new TaskItem { Title = "C", Status = TaskItemStatus.Todo, WorkspaceId = workspace.Id, AuthorId = author.Id },
+            new TaskItem { Title = "D", Status = TaskItemStatus.Done, WorkspaceId = otherWorkspace.Id, AuthorId = author.Id });
+        await context.SaveChangesAsync();
+        var repository = new TaskRepository(context);
+        var request = new ListTasksRequest(TaskItemStatus.Done, null, null, null, null, null, null, 2, 1);
+
+        var page = await repository.ListAsync(workspace.Id, request);
+
+        Assert.Equal((2, 1, 2), (page.TotalCount, page.Items.Count, page.Page));
     }
 }

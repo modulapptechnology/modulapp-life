@@ -112,6 +112,9 @@ namespace Life.Persistence.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
@@ -152,6 +155,9 @@ namespace Life.Persistence.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("UpdatedById")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
 
@@ -161,7 +167,11 @@ namespace Life.Persistence.Migrations
 
                     b.HasIndex("AuthorId");
 
+                    b.HasIndex("DeletedById");
+
                     b.HasIndex("ParentTaskId");
+
+                    b.HasIndex("UpdatedById");
 
                     b.HasIndex("WorkspaceId", "DueAt")
                         .HasDatabaseName("IX_Tasks_WorkspaceId_DueAt");
@@ -862,9 +872,19 @@ namespace Life.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Life.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Life.Domain.Tasks.TaskItem", "ParentTask")
                         .WithMany("Subtasks")
                         .HasForeignKey("ParentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Life.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Life.Domain.Workspaces.Workspace", "Workspace")

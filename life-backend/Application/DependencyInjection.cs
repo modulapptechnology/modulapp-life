@@ -30,6 +30,10 @@ public static class DependencyInjection
         services.TryAddScoped<UpdateWorkspace>();
         services.TryAddScoped<ArchiveWorkspace>();
         services.TryAddScoped<CreateTask>();
+        services.TryAddScoped<ListTasks>();
+        services.TryAddScoped<GetTask>();
+        services.TryAddScoped<UpdateTask>();
+        services.TryAddScoped<DeleteTask>();
         services.TryAddScoped<SynchronizeChanges>();
 
         return services;

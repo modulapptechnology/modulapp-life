@@ -26,6 +26,10 @@ public class TaskItem : BaseEntity
 
     public User? Author { get; set; }
 
+    public Guid? UpdatedById { get; set; }
+
+    public Guid? DeletedById { get; set; }
+
     public Guid? AssigneeId { get; set; }
 
     public User? Assignee { get; set; }

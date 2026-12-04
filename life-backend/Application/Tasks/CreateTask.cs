@@ -41,8 +41,8 @@ public sealed class CreateTask(
                         : request.Description.Trim(),
                     Status = TaskItemStatus.Todo,
                     Priority = request.Priority ?? TaskItemPriority.Medium,
-                    PlannedAt = ToUtc(request.PlannedAt),
-                    DueAt = ToUtc(request.DueAt),
+                    PlannedAt = TaskDates.ToUtc(request.PlannedAt),
+                    DueAt = TaskDates.ToUtc(request.DueAt),
                     WorkspaceId = workspaceId,
                     AuthorId = authorId,
                 };
@@ -52,15 +52,5 @@ public sealed class CreateTask(
                 return new CreateTaskResult(CreateTaskOutcome.Created, new CreateTaskResponse(task.Id));
             },
             cancellationToken);
-    }
-
-    private static DateTime? ToUtc(DateTime? value)
-    {
-        return value?.Kind switch
-        {
-            null => null,
-            DateTimeKind.Local => value.Value.ToUniversalTime(),
-            _ => DateTime.SpecifyKind(value.Value, DateTimeKind.Utc),
-        };
     }
 }

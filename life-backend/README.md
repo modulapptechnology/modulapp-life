@@ -272,7 +272,7 @@ Todas las claves foráneas son obligatorias, con borrado `Restrict` e índice, y
 
 ### Modelo de tareas
 
-`TaskItem`, `TaskRecurrence` y `TaskLink` (`Domain/Tasks`) heredan de `BaseEntity` (GUID, auditoría, eliminación lógica, `xmin` y `SyncVersion`). Se guardan en las tablas `Tasks`, `TaskRecurrences` y `TaskLinks`, configuradas en `Persistence/Configuration` y expuestas en `LifeDbContext` (`Tasks`, `TaskRecurrences`, `TaskLinks`). La entidad se llama `TaskItem` para no chocar con `System.Threading.Tasks.Task`. Este modelo no incluye API ni lógica de negocio.
+`TaskItem`, `TaskRecurrence` y `TaskLink` (`Domain/Tasks`) heredan de `BaseEntity` (GUID, auditoría, eliminación lógica, `xmin` y `SyncVersion`). Se guardan en las tablas `Tasks`, `TaskRecurrences` y `TaskLinks`, configuradas en `Persistence/Configuration` y expuestas en `LifeDbContext` (`Tasks`, `TaskRecurrences`, `TaskLinks`). La entidad se llama `TaskItem` para no chocar con `System.Threading.Tasks.Task`. Este modelo no incluye API ni lógica de negocio; la auditoría de edición y eliminación (`UpdatedById`, `DeletedById`) se describe en "Consultar, editar y eliminar tareas".
 
 | Entidad | Campos y reglas |
 |---|---|
@@ -323,6 +323,25 @@ Las claves foráneas tienen borrado `Restrict` e índice. Los índices de `Tasks
 - **Auditoría**: la creación queda registrada con `AuthorId` y con `CreatedAt` y `UpdatedAt`, que `EntityAuditing` asigna al guardar; `SyncVersion` la asigna el trigger de la migración de tareas.
 - **Casos de uso y repositorio**: `CreateTask` (`Application/Tasks`), `ITaskRepository` (contrato en `Application`) y `TaskRepository` (`Persistence`), registrados en `AddApplication` y `AddPersistence`.
 - **Pruebas**: `CreateTaskTests` y `CreateTaskRequestValidatorTests` (`Application.Tests`) y `CreateTaskTests` de la API con repositorios en memoria (sin base de datos).
+
+### Consultar, editar y eliminar tareas
+
+`TasksController` completa el ciclo de tareas con cuatro rutas más, todas bajo `/api/v1/workspaces/{workspaceId}/tasks` y con la política `WorkspaceMember` (sin sesión `401`; espacio al que el usuario no pertenece `404`). Todas operan sobre el espacio de la ruta: una tarea de otro espacio, o ya eliminada, responde `404` igual que una inexistente.
+
+| Ruta | Casos de uso | Respuesta |
+|---|---|---|
+| `GET /` | `ListTasks` | `200` con `TaskPage` (`items`, `page`, `pageSize`, `totalCount`) |
+| `GET /{taskId}` | `GetTask` | `200` con `TaskResponse`, o `404` |
+| `PUT /{taskId}` | `UpdateTask` | `200` con la tarea actualizada, `400`, `404` o `409` |
+| `DELETE /{taskId}` | `DeleteTask` | `204`, `404` o `409` |
+
+- **Listado**: parámetros opcionales `status`, `priority`, `assigneeId`, `plannedFrom`, `plannedTo`, `dueFrom`, `dueTo` (rangos inclusivos, en UTC), `page` (1 por defecto) y `pageSize` (de 1 a 100, 50 por defecto). Se ordena por `CreatedAt` descendente. `ListTasksRequestValidator` responde `400` con el detalle por campo; `TaskFilter` aplica los filtros sobre la consulta de EF Core.
+- **Edición** (`UpdateTaskRequest`): `title`, `description`, `priority`, `plannedAt`, `dueAt` y `rowVersion`, con las mismas reglas que la creación (`UpdateTaskRequestValidator`). Reemplaza esos campos; el estado, la asignación y la recurrencia no se cambian aquí.
+- **Concurrencia**: `rowVersion` es el valor que devolvió la lectura (`TaskResponse.RowVersion`, la versión de fila `xmin` en base64, igual que en espacios de trabajo). Si no coincide con la actual, o la base detecta un cambio concurrente, responde `409` y no sobrescribe nada.
+- **Eliminación**: lógica (`IsDeleted` y `DeletedAt` los fija `EntityAuditing`); la fila se conserva. Una tarea con subtareas no se elimina (`409`): se eliminan primero las subtareas.
+- **Espacio archivado**: editar o eliminar responde `409`; consultar sigue permitido.
+- **Auditoría**: `TaskItem.UpdatedById` y `DeletedById` (opcionales, clave foránea a `Users` con borrado `Restrict` e índice) guardan quién editó por última vez y quién eliminó; `UpdatedAt` y `DeletedAt` guardan cuándo. Se agregaron con la migración `AddAuditToTasks`. No hay una tabla de historial de cambios: el historial de versiones del contenido (`IHasVersionHistory`) sigue fuera de esta base.
+- **Pruebas**: `UpdateTaskTests`, `DeleteTaskTests`, `GetAndListTasksTests`, `TaskFilterTests` y los validadores (`Application.Tests`), `TaskQueryAndEditTests` de la API con repositorios en memoria y, con base de pruebas, `TaskPersistenceTests` (`Infrastructure.Tests`).
 
 ### Sincronización incremental e idempotente
 
