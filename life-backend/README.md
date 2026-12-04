@@ -576,6 +576,38 @@ El caso de uso `Application/Subscriptions/ReconcileSubscriptions` compara el est
 
 `Application.Tests/Subscriptions/ReconcileSubscriptionsTests` prueba la corrección, la idempotencia, las alertas, los fallos del proveedor, los lotes y el bloqueo; `Infrastructure.Tests/Subscriptions/InProcessReconciliationLockTests`, el bloqueo en proceso.
 
+### Traducciones desde ModulApp Translation
+
+Cuando el backend genera un texto (mensaje de error, correo, notificación) puede pedirlo a ModulApp Translation en el idioma del usuario. `Application/Translation/ITranslator` es el contrato; `Infrastructure/Translation` lo implementa (`CachedTranslator` sobre `HttpTranslationSource`) y `AddInfrastructure` lo registra como Singleton. `Application` solo conoce la interfaz.
+
+```csharp
+var text = await translator.TranslateAsync(
+    "email.welcome",
+    user.Locale,
+    new Dictionary<string, string> { ["name"] = user.Name },
+    cancellationToken);
+```
+
+- **Consulta**: `GET {BaseUrl}/api/v1/applications/{ApplicationId}/translations/{language}` con la clave en la cabecera `X-Api-Key`, la misma que usa el frontend. Un idioma se pide completo y se guarda en memoria.
+- **Parámetros**: cada `{nombre}` del texto se reemplaza por su valor; un marcador sin valor queda tal cual.
+- **Respaldo, sin error**: se prueba el idioma pedido (en minúsculas), su idioma base (`en-US` → `en`) y el idioma por defecto; si ninguno tiene la clave, se devuelve la propia clave. Un servicio caído, lento (más de `TimeoutSeconds`), con una respuesta inválida o que rechaza la clave tampoco lanza excepción.
+- **Caché**: en memoria, por idioma, `CacheMinutes` de vigencia. Si el servicio falla, se reintenta a los 30 segundos y, si ya había textos de ese idioma, se siguen usando. Se guardan como máximo 64 idiomas, porque el idioma viene del usuario.
+- **Seguridad**: la clave de API no se versiona ni se escribe en logs ni en errores (solo se registra el código de estado y el tipo de excepción).
+- **Sin configurar**: sin `Translation:BaseUrl` no se llama a ningún servicio y `ITranslator` devuelve la clave.
+
+| Configuración | Detalle |
+|---|---|
+| `Translation:BaseUrl` | URL absoluta http o https de ModulApp Translation. Vacía deshabilita la integración. |
+| `Translation:ApplicationId` | Identificador de la aplicación consumidora. Obligatorio con `BaseUrl`. |
+| `Translation:ApiKey` | Clave de API de la aplicación. Obligatoria con `BaseUrl`; solo en `user-secrets`, `appsettings.Development.local.json` o variable de entorno `Translation__ApiKey`. |
+| `Translation:DefaultLanguage` | Idioma de respaldo; `es` por defecto. |
+| `Translation:CacheMinutes` | Vigencia de la caché; 10 por defecto. |
+| `Translation:TimeoutSeconds` | Espera máxima por consulta; 5 por defecto. |
+
+En Docker, `docker/.env` define `TRANSLATION_SERVER_URL`, `TRANSLATION_SERVER_APPLICATION_ID` y `TRANSLATION_SERVER_API_KEY` (ver "Docker para desarrollo local"); desde el contenedor un servicio de la PC se alcanza con `http://host.docker.internal:<puerto>`.
+
+`Infrastructure.Tests/Translation` prueba el respaldo, los parámetros, la caché y su expiración, la lectura HTTP (cabecera, errores y respuesta inválida) y el registro y la validación de la configuración sin base de datos.
+
 ### Auditoría de operaciones relevantes
 
 Cada operación relevante deja un evento de auditoría con quién la hizo, qué hizo, sobre qué recurso, en qué espacio de trabajo, con qué resultado, cuándo y con qué identificador de correlación. Es una tabla propia, `AuditEvents`, distinta de las columnas de fecha de `BaseEntity` y de `LoginAttempts` (que sigue guardando el correo y la IP de cada intento de acceso).

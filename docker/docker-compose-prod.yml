@@ -31,6 +31,9 @@ services:
       Authentication__AccessToken__SigningKey: ${ACCESS_TOKEN_SIGNING_KEY:?Set ACCESS_TOKEN_SIGNING_KEY in .env (see .env.example)}
       Cors__AllowedOrigins__0: ${WEB_PUBLIC_URL:?Set WEB_PUBLIC_URL in .env (see .env.example)}
       Email__Provider: ${EMAIL_PROVIDER:-Log}
+      Translation__BaseUrl: ${TRANSLATION_SERVER_URL:-}
+      Translation__ApplicationId: ${TRANSLATION_SERVER_APPLICATION_ID:-}
+      Translation__ApiKey: ${TRANSLATION_SERVER_API_KEY:-}
     ports:
       - "${API_PORT:-5187}:5187"
     depends_on:
