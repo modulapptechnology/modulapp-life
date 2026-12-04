@@ -313,6 +313,17 @@ Las claves foráneas tienen borrado `Restrict` e índice. Los índices de `Tasks
 - **Casos de uso**: `ListWorkspaces`, `GetWorkspace`, `UpdateWorkspace` y `ArchiveWorkspace` (`Application/Workspaces`); `IWorkspaceRepository` agrega `FindAsync` (con seguimiento, para editar), `FindByMemberAsync` y `ListByMemberAsync` (proyecciones sin seguimiento que incluyen el rol del usuario).
 - **Pruebas**: `UpdateWorkspaceTests`, `ArchiveWorkspaceTests` y `UpdateWorkspaceRequestValidatorTests` (`Application.Tests`) y `WorkspaceQueryAndEditTests` de la API con repositorio en memoria (sin base de datos).
 
+### Crear tareas
+
+`TasksController` expone `POST /api/v1/workspaces/{workspaceId}/tasks`, que usa la política `WorkspaceMember`: el espacio de trabajo activo es el de la ruta, igual que en la sincronización. Sin sesión responde `401` y un espacio al que el usuario no pertenece, `404` (no se revela su existencia).
+
+- **Petición** (`CreateTaskRequest`): `title` (obligatorio, hasta 300 caracteres), `description` (opcional, hasta 4000), `priority` (`Low`, `Medium`, `High` o `Urgent`; por defecto `Medium`), `plannedAt` y `dueAt` (opcionales, en UTC). La asignación, la recurrencia y los vínculos quedan fuera de este endpoint.
+- **Validación**: `CreateTaskRequestValidator` valida el título, los largos, la prioridad y que `dueAt` no sea anterior a `plannedAt`; el `ValidationFilter` responde `400` con el detalle por campo. Los límites de largo coinciden con los de `TaskItemConfiguration`.
+- **Resultado**: `CreateTask` guarda la tarea con estado `Todo`, el espacio de la ruta y el usuario de la sesión como autor, dentro de una transacción, y el endpoint responde `201` con `{ "id": "..." }`. Un espacio archivado responde `409` y no guarda nada.
+- **Auditoría**: la creación queda registrada con `AuthorId` y con `CreatedAt` y `UpdatedAt`, que `EntityAuditing` asigna al guardar; `SyncVersion` la asigna el trigger de la migración de tareas.
+- **Casos de uso y repositorio**: `CreateTask` (`Application/Tasks`), `ITaskRepository` (contrato en `Application`) y `TaskRepository` (`Persistence`), registrados en `AddApplication` y `AddPersistence`.
+- **Pruebas**: `CreateTaskTests` y `CreateTaskRequestValidatorTests` (`Application.Tests`) y `CreateTaskTests` de la API con repositorios en memoria (sin base de datos).
+
 ### Sincronización incremental e idempotente
 
 `SyncController` expone `POST /api/v1/workspaces/{workspaceId}/sync`, que usa la política `WorkspaceMember` (sin sesión `401`; espacio ajeno `404`). En una sola llamada el cliente envía un lote de operaciones y recibe los cambios del servidor posteriores a su último punto de sincronización. La resolución de conflictos no forma parte de este endpoint.

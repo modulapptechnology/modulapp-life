@@ -99,3 +99,17 @@ Content-Type: application/json
     }
   ]
 }
+
+
+### Create a task in a workspace (requires the accessToken; the workspace comes from the route)
+POST {{API_HostAddress}}/api/v1/workspaces/<workspaceId>/tasks
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{
+  "title": "Buy milk",
+  "description": "Two liters",
+  "priority": "High",
+  "plannedAt": "2026-12-10T08:00:00Z",
+  "dueAt": "2026-12-11T18:00:00Z"
+}
