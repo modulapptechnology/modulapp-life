@@ -1,3 +1,4 @@
+using Life.API.Auditing;
 using Life.API.Logging;
 using Npgsql;
 
@@ -7,6 +8,8 @@ public static class ApiApplicationBuilderExtensions
 {
     public static WebApplication UseApiPipeline(this WebApplication app)
     {
+        app.UseMiddleware<CorrelationIdMiddleware>();
+
         if (app.Environment.IsDevelopment())
         {
             app.MapOpenApi().AllowAnonymous();
@@ -22,6 +25,12 @@ public static class ApiApplicationBuilderExtensions
         }
 
         app.UseMiddleware<RequestLogScopeMiddleware>();
+
+        if (!app.Environment.IsDevelopment())
+        {
+            app.UseExceptionHandler();
+        }
+
         app.UseHttpsRedirection();
         app.UseCors(ApiServiceCollectionExtensions.CorsPolicyName);
         app.UseAuthentication();

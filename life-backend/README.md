@@ -153,7 +153,7 @@ El backend escribe sus eventos técnicos en la salida estándar (consola) con el
 | `Timestamp` | Fecha y hora en UTC (`yyyy-MM-ddTHH:mm:ss.fffZ`) |
 | `LogLevel` y `Category` | Nivel del evento y clase que lo emitió (`Life.<Capa>.<Funcionalidad>.<Clase>`) |
 | `Message` y `State` | Mensaje y sus valores como propiedades (`UserId`, `WorkspaceId`…), para filtrar sin interpretar el texto |
-| `Scopes` | Contexto de la petición: `CorrelationId` (cabecera `X-Correlation-Id` o el identificador de traza), `RequestMethod` y `RequestPath`. La ruta no incluye la cadena de consulta, que puede traer códigos o tokens. Lo agrega `RequestLogScopeMiddleware` al inicio del pipeline |
+| `Scopes` | Contexto de la petición: `CorrelationId` (cabecera `X-Correlation-Id` o el identificador de traza), `RequestMethod` y `RequestPath`. La ruta no incluye la cadena de consulta, que puede traer códigos o tokens. Lo agrega `RequestLogScopeMiddleware` al inicio del pipeline (ver "Identificadores de correlación") |
 
 ### Nivel y formato por entorno
 
@@ -596,7 +596,7 @@ Cada operación relevante deja un evento de auditoría con quién la hizo, qué 
 | `SubscriptionReconciled` | `ReconcileSubscriptions`, solo si corrige (sin actor: lo hace el sistema) | `Succeeded` |
 
 - **Mecanismo reutilizable**: un caso de uso inyecta `IAuditLog` (`Application/Audit`) y llama `Record(new AuditEntry(...))` dentro de `IUnitOfWork.ExecuteInTransactionAsync`; el evento se guarda en la misma transacción que la operación, así que si esta se revierte el evento no queda, y los rechazos (`LoginFailed`, `PasswordChangeRejected`) se guardan aunque la operación devuelva un error. `Persistence/Audit/AuditLog` completa la fecha y el `CorrelationId`. Para registrar una operación nueva se agrega un valor a `AuditAction` (y a `AuditResourceType` si hace falta), una migración que actualice los `CHECK` y la llamada a `Record`.
-- **Correlación**: `ICorrelationIdAccessor` entrega el identificador de la solicitud. `API/Auditing/HttpCorrelationIdAccessor` usa la cabecera `X-Correlation-Id` si trae 1 a 64 caracteres entre letras, dígitos, `-`, `_`, `.` y `:`; si no, el `TraceId` de la actividad actual o el `TraceIdentifier` de la solicitud. Cuando se implemente el ticket de identificadores de correlación solo cambia esta implementación.
+- **Correlación**: `ICorrelationIdAccessor` entrega el identificador de la solicitud; ver "Identificadores de correlación".
 - **Sin datos sensibles**: el evento no guarda contraseñas, tokens, correos ni contenido de tareas; solo identificadores, la acción, el resultado y la fecha.
 - **Solo escritura**: no existe ningún endpoint que cree, modifique ni elimine eventos. En el servidor, `EntityAuditing.Apply` lanza `InvalidOperationException` si el `DbContext` intenta guardar un `AuditEvent` modificado o eliminado, y la migración crea el trigger `audit_events_write_only` en PostgreSQL, que rechaza cualquier `UPDATE` o `DELETE` sobre la tabla aunque venga de SQL directo.
 - **Consulta**: `GET /api/v1/workspaces/{workspaceId}/audit-events` (`AuditEventsController`, política `WorkspaceAdmin`: `401` sin sesión, `404` si no es miembro, `403` si es `Member`). Filtros opcionales por `action`, `outcome`, `actorUserId`, `from` y `to`, con `page` y `pageSize` (50 por defecto, 100 como máximo; fuera de rango responde `400`), ordenados del más reciente al más antiguo. Solo devuelve los eventos de ese espacio: los que no pertenecen a ninguno (registro, inicio y cierre de sesión, cambios de contraseña, suscripciones) no tienen un endpoint de consulta, porque hoy no existe un rol de plataforma; se consultan directamente en la base.
@@ -622,6 +622,37 @@ docker exec -it life-postgres psql -U postgres -d ModulLifeDev -c "DELETE FROM \
 ```
 
 El `INSERT` responde `INSERT 0 1`; el `UPDATE` y el `DELETE` fallan con `Audit events are write-only and cannot be modified or deleted.` El evento de prueba se puede quitar con `TRUNCATE "AuditEvents";`, que el trigger por fila no bloquea.
+### Identificadores de correlación
+
+Cada solicitud tiene un identificador que une sus logs, sus eventos de auditoría y su respuesta, para rastrear una operación completa entre el frontend y el backend. No hay trazado distribuido entre servicios externos.
+
+- **Origen**: `API/Auditing/HttpCorrelationIdAccessor` usa la cabecera `X-Correlation-Id` si trae 1 a 64 caracteres entre letras, dígitos, `-`, `_`, `.` y `:`. Si falta o no cumple el formato o la longitud, la reemplaza por el `TraceId` de la actividad actual o, sin él, por el `TraceIdentifier` de la solicitud. Se resuelve una sola vez por solicitud (se guarda en `HttpContext.Items`), así que todo lo que lo lee obtiene el mismo valor. El cliente HTTP del frontend (`@life/api-client`) ya envía un UUID por petición.
+- **Respuesta**: `CorrelationIdMiddleware`, el primero del pipeline, escribe el identificador en la cabecera `X-Correlation-Id` de toda respuesta (también `401`, `403`, `404`, `429` y `500`). CORS la expone con `WithExposedHeaders`, para que la web pueda leerla.
+- **Errores**: los `ProblemDetails` llevan la propiedad `correlationId` (además del `traceId` de ASP.NET). Fuera de Desarrollo, `UseExceptionHandler` convierte una excepción no controlada en un `500` `ProblemDetails` sin detalles internos; en Desarrollo se mantiene la página de excepciones.
+- **Logs**: `RequestLogScopeMiddleware` agrega `CorrelationId` al ámbito de cada evento (ver "Registro estructurado de eventos técnicos").
+- **Auditoría**: `AuditEvent.CorrelationId` guarda el mismo valor.
+- **Sin datos personales**: el valor lo genera el cliente o el servidor y el formato aceptado rechaza espacios y `@`; nunca se arma con datos del usuario.
+- **Pruebas**: `API.Tests/Security/CorrelationIdEndpointTests` (cabecera con identificador válido, inválido, largo o ausente; `400`, `401`, `404` y `500`) y `HttpCorrelationIdAccessorTests`.
+
+#### Verificar la correlación con Docker
+
+Desde `docker`, con `docker/.env` configurado. Levanta la base y la API, y envía peticiones con un identificador propio y con uno inválido (`/api/v1/workspaces` responde `401` sin sesión):
+
+```powershell
+docker compose -f docker-compose-local.yml up -d --build api
+docker compose -f docker-compose-local.yml ps
+curl.exe -i -H "X-Correlation-Id: demo-001" http://localhost:5187/api/v1/workspaces
+curl.exe -i -H "X-Correlation-Id: id con espacios" http://localhost:5187/api/v1/workspaces
+curl.exe -i -X OPTIONS -H "Origin: http://localhost:5173" -H "Access-Control-Request-Method: GET" http://localhost:5187/api/v1/workspaces
+```
+
+La primera respuesta (`401`) debe traer `X-Correlation-Id: demo-001` y `"correlationId":"demo-001"` en el cuerpo; la segunda, un identificador generado distinto del enviado; la tercera, `Access-Control-Allow-Origin`. Para ver el identificador en los logs y en la auditoría:
+
+```powershell
+docker logs life-api --tail 50
+docker exec -it life-postgres psql -U postgres -d ModulLifeDev -c "SELECT \"Action\", \"Outcome\", \"CorrelationId\" FROM \"AuditEvents\" ORDER BY \"OccurredAt\" DESC LIMIT 5;"
+```
+
 ### Restricciones de integridad
 
 La base impide los estados inconsistentes sin depender del código. Toda entidad nueva sigue esta convención:
@@ -737,7 +768,7 @@ Solo se permiten los orígenes de `Cors:AllowedOrigins`, definidos por ambiente 
 | Pruebas | Ninguno |
 | Producción | Ninguno hasta que se configuren (por variable de entorno `Cors__AllowedOrigins__0`, etc.) |
 
-Un origen no configurado no recibe la cabecera `Access-Control-Allow-Origin` y el navegador bloquea la respuesta.
+Un origen no configurado no recibe la cabecera `Access-Control-Allow-Origin` y el navegador bloquea la respuesta. La política expone la cabecera `X-Correlation-Id` (`Access-Control-Expose-Headers`) para que el frontend pueda leerla.
 
 ### Validación de entradas y contratos (DTOs)
 
