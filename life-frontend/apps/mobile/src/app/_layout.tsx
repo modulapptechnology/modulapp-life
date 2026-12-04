@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Audiowide_400Regular } from '@expo-google-fonts/audiowide';
 import { Comfortaa_400Regular, Comfortaa_700Bold, useFonts } from '@expo-google-fonts/comfortaa';
+import { TRANSLATION_REFRESH_INTERVAL_MS } from '@life/constants';
 import {
   appearanceStore,
   detectLanguage,
@@ -40,7 +41,9 @@ export default function RootLayout() {
   const returnTo = useRef<string | null>(null);
 
   useEffect(() => {
-    void translationStore.start(detectLanguage());
+    const language = detectLanguage();
+    void translationStore.start(language);
+    return translationStore.startAutoRefresh(language, TRANSLATION_REFRESH_INTERVAL_MS);
   }, []);
 
   useEffect(() => {

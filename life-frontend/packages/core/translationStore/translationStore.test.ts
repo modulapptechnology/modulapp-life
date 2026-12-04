@@ -79,15 +79,64 @@ describe('translationStore', () => {
     expect([store.getState().ready, translate('module.tasks', 'es')]).toEqual([true, 'Tareas']);
   });
 
-  it('guarda la versión más reciente sin cambiar los textos de la sesión abierta', async () => {
+  it('aplica la versión más reciente en la sesión abierta y la guarda en la caché', async () => {
     const storage = createStorage({ [CACHE_KEY]: JSON.stringify(bundle('v1', 'Quehaceres')) });
     const store = createTranslationStore(storage, createClient(bundle('v2', 'Pendientes')));
 
     await store.start('es');
 
     expect([translate('module.tasks', 'es'), JSON.parse(storage.data[CACHE_KEY]).versions]).toEqual(
-      ['Quehaceres', { c1: 'v2' }],
+      ['Pendientes', { c1: 'v2' }],
     );
+  });
+
+  it('conserva el paquete vigente cuando la descarga falla', async () => {
+    const storage = createStorage({ [CACHE_KEY]: JSON.stringify(bundle('v1', 'Quehaceres')) });
+    const store = createTranslationStore(storage, createClient(new Error('sin red')));
+
+    await store.start('es');
+    await store.refresh('es');
+
+    expect([translate('module.tasks', 'es'), JSON.parse(storage.data[CACHE_KEY]).versions]).toEqual(
+      ['Quehaceres', { c1: 'v1' }],
+    );
+  });
+
+  it('cambia la revisión y avisa a los suscriptores cuando aplica un paquete nuevo', async () => {
+    const storage = createStorage({ [CACHE_KEY]: JSON.stringify(bundle('v1', 'Quehaceres')) });
+    const client = createClient(bundle('v1', 'Quehaceres'));
+    const store = createTranslationStore(storage, client);
+    await store.start('es');
+    const listener = jest.fn();
+    store.subscribe(listener);
+    (client.fetchBundle as jest.Mock).mockResolvedValue(bundle('v2', 'Pendientes'));
+
+    await store.refresh('es');
+
+    expect([store.getState().revision, listener.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('comparte una sola descarga entre actualizaciones simultáneas', async () => {
+    const client = createClient(bundle('v1', 'Quehaceres'));
+    const store = createTranslationStore(createStorage(), client);
+
+    await Promise.all([store.refresh('es'), store.refresh('es')]);
+
+    expect(client.fetchBundle).toHaveBeenCalledTimes(1);
+  });
+
+  it('consulta el servicio en cada intervalo hasta que se detiene', async () => {
+    jest.useFakeTimers();
+    const client = createClient(bundle('v1', 'Quehaceres'));
+    const store = createTranslationStore(createStorage(), client);
+    const stop = store.startAutoRefresh('es', 1000);
+
+    await jest.advanceTimersByTimeAsync(3000);
+    stop();
+    await jest.advanceTimersByTimeAsync(3000);
+
+    jest.useRealTimers();
+    expect(client.fetchBundle).toHaveBeenCalledTimes(3);
   });
 
   it('no reescribe la caché cuando la versión publicada es la misma', async () => {
