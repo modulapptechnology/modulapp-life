@@ -369,6 +369,22 @@ Las fechas se guardan en UTC junto con la zona horaria original, para mostrarlas
 - **Casos de uso**: `ListWorkspaces`, `GetWorkspace`, `UpdateWorkspace` y `ArchiveWorkspace` (`Application/Workspaces`); `IWorkspaceRepository` agrega `FindAsync` (con seguimiento, para editar), `FindByMemberAsync` y `ListByMemberAsync` (proyecciones sin seguimiento que incluyen el rol del usuario).
 - **Pruebas**: `UpdateWorkspaceTests`, `ArchiveWorkspaceTests` y `UpdateWorkspaceRequestValidatorTests` (`Application.Tests`) y `WorkspaceQueryAndEditTests` de la API con repositorio en memoria (sin base de datos).
 
+### Gestión de miembros del espacio
+
+`WorkspacesController` expone tres rutas más sobre `/api/v1/workspaces/{workspaceId}/members`. Las invitaciones, la salida voluntaria y la transferencia de la propiedad no forman parte de esta funcionalidad.
+
+| Ruta | Política | Respuestas |
+|---|---|---|
+| `GET …/members` | `WorkspaceMember` | `200` con la lista de miembros (`userId`, `name`, `avatarUrl`, `role`), ordenada por nombre. `404` si no es miembro. |
+| `PUT …/members/{userId}` | `WorkspaceAdmin` | `204`. Cuerpo `{ "role": "Member" \| "Admin" }`. `400` si el rol es `Owner` o no existe. `403` si es `Member` o si el rol del solicitante no alcanza. `404` si no es miembro del espacio o el destino no lo es. `409` si el destino es el propietario o es el propio solicitante. |
+| `DELETE …/members/{userId}` | `WorkspaceAdmin` | `204`. Mismas respuestas `403`, `404` y `409` que el cambio de rol. |
+
+- **Reglas** (`MemberChangeRules`, `Application/Workspaces`): el propietario no se elimina ni se degrada (`409`); nadie modifica su propia pertenencia (`409`); el solicitante solo modifica a quien tiene un rol menor al suyo y solo asigna roles menores al suyo (`403`). En la práctica, el propietario gestiona a administradores y miembros, y un administrador solo a los miembros y sin ascenderlos a `Admin`. El rol `Owner` no se asigna por esta vía, y el índice único de propietario de la base lo respalda.
+- **Eliminación**: `IWorkspaceMemberRepository.Remove` es una eliminación lógica, así que quien salió puede volver a unirse. Cambiar un rol por el que ya tiene responde `204` sin cambios ni auditoría.
+- **Auditoría**: cada cambio queda registrado en la misma transacción con `MemberRoleChanged` o `MemberRemoved` y `AuditResourceType.WorkspaceMember` (el recurso es la fila de membresía). Los valores nuevos exigieron la migración `AddWorkspaceMemberAuditActions`, que amplía los `CHECK` de `AuditEvents`.
+- **Casos de uso**: `ListWorkspaceMembers`, `ChangeMemberRole` y `RemoveWorkspaceMember`; `IWorkspaceMemberRepository` carga la membresía con seguimiento. El rol del solicitante se lee con `IWorkspaceMembershipReader.FindRoleAsync`.
+- **Pruebas**: `ChangeMemberRoleTests`, `RemoveWorkspaceMemberTests`, `ChangeMemberRoleRequestValidatorTests` y `ListWorkspaceMembersTests` (`Application.Tests`) y `WorkspaceMembersTests` de la API con repositorios en memoria (sin base de datos).
+
 ### Crear tareas
 
 `TasksController` expone `POST /api/v1/workspaces/{workspaceId}/tasks`, que usa la política `WorkspaceMember`: el espacio de trabajo activo es el de la ruta, igual que en la sincronización. Sin sesión responde `401` y un espacio al que el usuario no pertenece, `404` (no se revela su existencia).
@@ -654,6 +670,8 @@ Cada operación relevante deja un evento de auditoría con quién la hizo, qué 
 | `WorkspaceArchived` | `ArchiveWorkspace` | `Succeeded` |
 | `TaskDeleted` | `DeleteTask` | `Succeeded` |
 | `EventCreated` | `CreateEvent` | `Succeeded` |
+| `MemberRoleChanged` | `ChangeMemberRole` | `Succeeded` |
+| `MemberRemoved` | `RemoveWorkspaceMember` | `Succeeded` |
 | `SubscriptionReconciled` | `ReconcileSubscriptions`, solo si corrige (sin actor: lo hace el sistema) | `Succeeded` |
 
 - **Mecanismo reutilizable**: un caso de uso inyecta `IAuditLog` (`Application/Audit`) y llama `Record(new AuditEntry(...))` dentro de `IUnitOfWork.ExecuteInTransactionAsync`; el evento se guarda en la misma transacción que la operación, así que si esta se revierte el evento no queda, y los rechazos (`LoginFailed`, `PasswordChangeRejected`) se guardan aunque la operación devuelva un error. `Persistence/Audit/AuditLog` completa la fecha y el `CorrelationId`. Para registrar una operación nueva se agrega un valor a `AuditAction` (y a `AuditResourceType` si hace falta), una migración que actualice los `CHECK` y la llamada a `Record`.

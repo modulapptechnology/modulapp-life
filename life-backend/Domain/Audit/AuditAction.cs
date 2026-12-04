@@ -14,4 +14,6 @@ public enum AuditAction
     TaskDeleted = 9,
     SubscriptionReconciled = 10,
     EventCreated = 11,
+    MemberRoleChanged = 12,
+    MemberRemoved = 13,
 }
