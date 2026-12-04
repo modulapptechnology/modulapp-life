@@ -1,4 +1,5 @@
 using Life.Domain.Tasks;
+using Life.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -59,6 +60,16 @@ public class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
             .HasForeignKey(task => task.AuthorId)
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(task => task.UpdatedById)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(task => task.DeletedById)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(task => task.Assignee)
             .WithMany()
             .HasForeignKey(task => task.AssigneeId)
@@ -76,6 +87,8 @@ public class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
         builder.HasIndex(task => new { task.WorkspaceId, task.PlannedAt })
             .HasDatabaseName(WorkspacePlannedAtIndexName);
         builder.HasIndex(task => task.AuthorId);
+        builder.HasIndex(task => task.UpdatedById);
+        builder.HasIndex(task => task.DeletedById);
         builder.HasIndex(task => task.AssigneeId);
         builder.HasIndex(task => task.ParentTaskId);
     }
