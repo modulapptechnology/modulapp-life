@@ -270,6 +270,18 @@ Todas las propiedades `DateTime` del modelo se guardan en UTC y se leen con `Kin
 
 Todas las claves foráneas son obligatorias, con borrado `Restrict` e índice, y cada columna `enum` tiene su `CHECK` (`CK_Workspaces_Type`, `CK_Workspaces_Status`, `CK_WorkspaceMembers_Role`, `CK_WorkspaceInvitations_Role`, `CK_WorkspaceInvitations_Status`), generado con `EnumCheckConstraint`. Que el propietario de un espacio figure también como miembro `Owner` lo garantiza la lógica de negocio, no la base. La migración es `AddWorkspacesTables`.
 
+### Modelo de tareas
+
+`TaskItem`, `TaskRecurrence` y `TaskLink` (`Domain/Tasks`) heredan de `BaseEntity` (GUID, auditoría, eliminación lógica, `xmin` y `SyncVersion`). Se guardan en las tablas `Tasks`, `TaskRecurrences` y `TaskLinks`, configuradas en `Persistence/Configuration` y expuestas en `LifeDbContext` (`Tasks`, `TaskRecurrences`, `TaskLinks`). La entidad se llama `TaskItem` para no chocar con `System.Threading.Tasks.Task`. Este modelo no incluye API ni lógica de negocio.
+
+| Entidad | Campos y reglas |
+|---|---|
+| `TaskItem` | `Title` (obligatorio, hasta 300), `Description` (opcional, hasta 4000), `Status` (`TaskItemStatus`: `Todo`, `InProgress`, `Done`, `Cancelled`; `Todo` por defecto), `Priority` (`TaskItemPriority`: `Low`, `Medium`, `High`, `Urgent`; `Medium` por defecto), `PlannedAt` y `DueAt` (opcionales, en UTC), `WorkspaceId` y `AuthorId` (obligatorios, con clave foránea a `Workspaces` y a `Users`), `AssigneeId` (responsable, opcional, clave foránea a `Users`) y `ParentTaskId` (opcional, clave foránea a la misma tabla: una tarea con `ParentTaskId` es una subtarea). Una tarea sin espacio de trabajo la rechaza la base. |
+| `TaskRecurrence` | `TaskId`, `Frequency` (`TaskRecurrenceFrequency`: `Daily`, `Weekly`, `Monthly`, `Yearly`), `Interval` (1 o más; cada cuántas unidades se repite) y `EndsAt` (opcional). Índice único `TaskId` filtrado `"IsDeleted" = false`: una tarea tiene como máximo una regla de recurrencia activa. |
+| `TaskLink` | `TaskId`, `TargetType` (`TaskLinkTarget`: `Event`, `Module`, `Project`) y `TargetId`. Vincula la tarea con un evento, un módulo o un proyecto. `TargetId` no tiene clave foránea porque esas entidades aún no existen; la referencia la valida la lógica de negocio cuando se creen. Índice único `(TaskId, TargetType, TargetId)` filtrado `"IsDeleted" = false` y un índice `(TargetType, TargetId)` para buscar las tareas de un destino. |
+
+Las claves foráneas tienen borrado `Restrict` e índice. Los índices de `Tasks` son `IX_Tasks_WorkspaceId_Status`, `IX_Tasks_WorkspaceId_DueAt` e `IX_Tasks_WorkspaceId_PlannedAt`. Cada columna `enum` tiene su `CHECK` (`CK_Tasks_Status`, `CK_Tasks_Priority`, `CK_TaskRecurrences_Frequency`, `CK_TaskLinks_TargetType`), y además `CK_TaskRecurrences_Interval` (`"Interval" >= 1`), `CK_Tasks_Dates` (el vencimiento no es anterior a la planificación) y `CK_Tasks_Parent` (una tarea no es su propia subtarea). Que el responsable sea miembro del espacio de trabajo de la tarea lo garantiza la lógica de negocio, no la base, igual que el propietario de un espacio en "Modelo de espacios de trabajo". La migración es `AddTasksTables`; además de las tablas crea el trigger `TR_<Tabla>_SyncVersion` de cada una, que EF no genera.
+
 ### Creación de espacios de trabajo
 
 `POST /api/v1/workspaces` (`WorkspacesController`) crea un espacio. Exige sesión (no lleva `[AllowAnonymous]`) y toma al creador del token con `ClaimsPrincipalExtensions.GetUserId()`, nunca del cuerpo.

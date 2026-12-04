@@ -1,4 +1,5 @@
 using Life.Domain.Sync;
+using Life.Domain.Tasks;
 using Life.Domain.Users;
 using Life.Domain.Workspaces;
 using Life.Persistence.Auditing;
@@ -31,6 +32,12 @@ public class LifeDbContext(
     public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
 
     public DbSet<WorkspaceInvitation> WorkspaceInvitations => Set<WorkspaceInvitation>();
+
+    public DbSet<TaskItem> Tasks => Set<TaskItem>();
+
+    public DbSet<TaskRecurrence> TaskRecurrences => Set<TaskRecurrence>();
+
+    public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
 
     public DbSet<SyncOperationLog> SyncOperationLogs => Set<SyncOperationLog>();
 
