@@ -9,5 +9,7 @@ public interface IWorkspaceMemberRepository
         Guid userId,
         CancellationToken cancellationToken = default);
 
+    void Add(WorkspaceMember member);
+
     void Remove(WorkspaceMember member);
 }

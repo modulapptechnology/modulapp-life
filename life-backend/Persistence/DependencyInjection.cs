@@ -52,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkspaceMembershipReader, WorkspaceMembershipReader>();
         services.AddScoped<IWorkspaceRepository, WorkspaceRepository>();
         services.AddScoped<IWorkspaceMemberRepository, WorkspaceMemberRepository>();
+        services.AddScoped<IWorkspaceInvitationRepository, WorkspaceInvitationRepository>();
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<IEventRepository, EventRepository>();
         services.AddScoped<ISyncOperationLog, SyncOperationLogRepository>();

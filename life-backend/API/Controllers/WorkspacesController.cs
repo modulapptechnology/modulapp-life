@@ -1,4 +1,5 @@
 using Life.API.Authorization;
+using Life.API.Extensions;
 using Life.Application.Workspaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -172,6 +173,78 @@ public class WorkspacesController : ApiControllerBase
         var outcome = await removeMember.ExecuteAsync(actorId.Value, workspaceId, userId, cancellationToken);
 
         return MemberChangeResult(outcome);
+    }
+
+    [HttpPost("{workspaceId:guid}/invitations")]
+    [Authorize(Policy = AuthorizationPolicies.WorkspaceAdmin)]
+    [ProducesResponseType<WorkspaceInvitationSummary>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<WorkspaceInvitationSummary>> CreateInvitation(
+        Guid workspaceId,
+        [FromBody] CreateWorkspaceInvitationRequest request,
+        [FromServices] CreateWorkspaceInvitation createInvitation,
+        CancellationToken cancellationToken)
+    {
+        var actorId = User.GetUserId();
+
+        if (actorId is null)
+        {
+            return NoSession();
+        }
+
+        var result = await createInvitation.ExecuteAsync(
+            actorId.Value,
+            workspaceId,
+            request,
+            Request.GetPreferredLocale(),
+            cancellationToken);
+
+        return result.Outcome == InvitationOutcome.Succeeded
+            ? StatusCode(StatusCodes.Status201Created, result.Invitation)
+            : InvitationProblem(result.Outcome);
+    }
+
+    [HttpGet("{workspaceId:guid}/invitations")]
+    [Authorize(Policy = AuthorizationPolicies.WorkspaceAdmin)]
+    [ProducesResponseType<IReadOnlyList<WorkspaceInvitationSummary>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<WorkspaceInvitationSummary>>> ListInvitations(
+        Guid workspaceId,
+        [FromServices] ListWorkspaceInvitations listInvitations,
+        CancellationToken cancellationToken)
+    {
+        return Ok(await listInvitations.ExecuteAsync(workspaceId, cancellationToken));
+    }
+
+    [HttpDelete("{workspaceId:guid}/invitations/{invitationId:guid}")]
+    [Authorize(Policy = AuthorizationPolicies.WorkspaceAdmin)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult> RevokeInvitation(
+        Guid workspaceId,
+        Guid invitationId,
+        [FromServices] RevokeWorkspaceInvitation revokeInvitation,
+        CancellationToken cancellationToken)
+    {
+        var actorId = User.GetUserId();
+
+        if (actorId is null)
+        {
+            return NoSession();
+        }
+
+        var outcome = await revokeInvitation.ExecuteAsync(actorId.Value, workspaceId, invitationId, cancellationToken);
+
+        return outcome == InvitationOutcome.Succeeded ? NoContent() : InvitationProblem(outcome);
     }
 
     [HttpPost]

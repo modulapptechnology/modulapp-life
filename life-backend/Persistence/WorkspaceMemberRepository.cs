@@ -16,6 +16,13 @@ public sealed class WorkspaceMemberRepository(LifeDbContext context) : IWorkspac
             cancellationToken);
     }
 
+    public void Add(WorkspaceMember member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+
+        context.WorkspaceMembers.Add(member);
+    }
+
     public void Remove(WorkspaceMember member)
     {
         ArgumentNullException.ThrowIfNull(member);

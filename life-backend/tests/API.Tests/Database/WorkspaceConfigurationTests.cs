@@ -90,7 +90,7 @@ public class WorkspaceConfigurationTests
                 [WorkspaceConfiguration.StatusCheckConstraintName] = "\"Status\" IN (0, 1)",
                 [WorkspaceMemberConfiguration.RoleCheckConstraintName] = "\"Role\" IN (0, 1, 2)",
                 [WorkspaceInvitationConfiguration.RoleCheckConstraintName] = "\"Role\" IN (0, 1, 2)",
-                [WorkspaceInvitationConfiguration.StatusCheckConstraintName] = "\"Status\" IN (0, 1, 2, 3)",
+                [WorkspaceInvitationConfiguration.StatusCheckConstraintName] = "\"Status\" IN (0, 1, 2, 3, 4)",
             },
             constraints);
     }

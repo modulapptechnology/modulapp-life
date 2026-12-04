@@ -59,6 +59,9 @@ public class EmailTemplateRendererTests
         {
             [EmailValueKeys.Link] = "https://life.test/reset?token=abc",
             [EmailValueKeys.Minutes] = "15",
+            [EmailValueKeys.Days] = "7",
+            [EmailValueKeys.Workspace] = "Casa",
+            [EmailValueKeys.Inviter] = "Ana",
         };
         var message = new EmailMessage("person@life.test", EmailTemplate.PasswordReset, values, locale);
 
@@ -97,6 +100,8 @@ public class EmailTemplateRendererTests
     [InlineData(EmailTemplate.PasswordReset, "en")]
     [InlineData(EmailTemplate.PasswordChanged, "es")]
     [InlineData(EmailTemplate.PasswordChanged, "en")]
+    [InlineData(EmailTemplate.WorkspaceInvitation, "es")]
+    [InlineData(EmailTemplate.WorkspaceInvitation, "en")]
     public void Render_WithEveryTemplateAndLanguage_ProducesSelfContainedHtmlAndPlainText(
         EmailTemplate template,
         string language)
@@ -106,6 +111,9 @@ public class EmailTemplateRendererTests
             [EmailValueKeys.Code] = "123456",
             [EmailValueKeys.Link] = "https://life.test/reset?token=abc",
             [EmailValueKeys.Minutes] = "15",
+            [EmailValueKeys.Days] = "7",
+            [EmailValueKeys.Workspace] = "Casa",
+            [EmailValueKeys.Inviter] = "Ana",
         };
         var message = new EmailMessage("person@life.test", template, values, language);
 
