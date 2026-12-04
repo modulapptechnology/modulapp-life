@@ -6,4 +6,5 @@ public enum InvitationStatus
     Accepted = 1,
     Revoked = 2,
     Expired = 3,
+    Declined = 4,
 }

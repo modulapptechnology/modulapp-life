@@ -17,4 +17,32 @@ public class WorkspaceInvitation : BaseEntity
     public InvitationStatus Status { get; set; } = InvitationStatus.Pending;
 
     public DateTime ExpiresAt { get; set; }
+
+    public bool CanBeAnswered(DateTime now) => Status == InvitationStatus.Pending && now < ExpiresAt;
+
+    public InvitationStatus StatusAt(DateTime now)
+    {
+        return Status == InvitationStatus.Pending && now >= ExpiresAt ? InvitationStatus.Expired : Status;
+    }
+
+    public void Accept(DateTime now) => Close(now, InvitationStatus.Accepted);
+
+    public void Decline(DateTime now) => Close(now, InvitationStatus.Declined);
+
+    public void Revoke(DateTime now) => Close(now, InvitationStatus.Revoked);
+
+    public void ExpireIfDue(DateTime now)
+    {
+        Status = StatusAt(now);
+    }
+
+    private void Close(DateTime now, InvitationStatus status)
+    {
+        if (!CanBeAnswered(now))
+        {
+            throw new InvalidOperationException("The invitation is expired or already closed.");
+        }
+
+        Status = status;
+    }
 }

@@ -31,6 +31,7 @@ public static class DependencyInjection
 
         services.AddSingleton(BuildEmailVerificationOptions(configuration));
         services.AddSingleton(BuildPasswordRecoveryOptions(configuration));
+        services.AddSingleton(BuildWorkspaceInvitationOptions(configuration));
         services.AddSingleton(BuildSmtpOptions(configuration));
         services.AddSingleton(BuildLoginOptions(configuration));
         services.AddSingleton(BuildAccessTokenOptions(configuration));
@@ -272,6 +273,30 @@ public static class DependencyInjection
         }
 
         return new PasswordRecoveryOptions(TimeSpan.FromMinutes(minutes), resetUrl);
+    }
+
+    private static WorkspaceInvitationOptions BuildWorkspaceInvitationOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(WorkspaceInvitationOptions.SectionName);
+        var days = ReadPositiveNumber(
+            section,
+            WorkspaceInvitationOptions.TokenLifetimeDaysKey,
+            (int)WorkspaceInvitationOptions.DefaultTokenLifetime.TotalDays);
+        var acceptUrl = section[WorkspaceInvitationOptions.AcceptUrlKey];
+
+        if (string.IsNullOrWhiteSpace(acceptUrl))
+        {
+            acceptUrl = WorkspaceInvitationOptions.DefaultAcceptUrl;
+        }
+        else if (!Uri.TryCreate(acceptUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException(
+                $"The setting '{section.Path}:{WorkspaceInvitationOptions.AcceptUrlKey}' must be an absolute "
+                    + $"http or https URL, but was '{acceptUrl}'.");
+        }
+
+        return new WorkspaceInvitationOptions(TimeSpan.FromDays(days), acceptUrl);
     }
 
     private static LoginOptions BuildLoginOptions(IConfiguration configuration)

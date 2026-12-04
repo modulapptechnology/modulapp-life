@@ -72,6 +72,26 @@ public sealed partial class EmailTemplateRenderer
             ActionKind.None,
             string.Empty,
             ["If it was not you, recover access to your account right away from the recovery option."]),
+        [(EmailTemplate.WorkspaceInvitation, "es")] = new Template(
+            "Te invitaron a un espacio de trabajo",
+            "{inviter} te invitó a unirte al espacio de trabajo {workspace}. Abre este enlace para responder:",
+            ActionKind.Link,
+            "Ver invitación",
+            [
+                "El enlace se puede usar una sola vez y vence en {days} días.",
+                "Para aceptarla debes iniciar sesión con este mismo correo electrónico.",
+                "Si no esperabas esta invitación, ignora este mensaje.",
+            ]),
+        [(EmailTemplate.WorkspaceInvitation, "en")] = new Template(
+            "You were invited to a workspace",
+            "{inviter} invited you to join the workspace {workspace}. Open this link to reply:",
+            ActionKind.Link,
+            "View invitation",
+            [
+                "The link can be used only once and expires in {days} days.",
+                "To accept it you must sign in with this same email address.",
+                "If you were not expecting this invitation, ignore this message.",
+            ]),
     };
 
     public static string ResolveLanguage(string? locale)

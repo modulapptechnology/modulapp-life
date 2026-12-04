@@ -1011,7 +1011,7 @@ namespace Life.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_WorkspaceInvitations_Role", "\"Role\" IN (0, 1, 2)");
 
-                            t.HasCheckConstraint("CK_WorkspaceInvitations_Status", "\"Status\" IN (0, 1, 2, 3)");
+                            t.HasCheckConstraint("CK_WorkspaceInvitations_Status", "\"Status\" IN (0, 1, 2, 3, 4)");
                         });
                 });
 

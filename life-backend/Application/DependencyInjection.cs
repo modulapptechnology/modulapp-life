@@ -34,6 +34,11 @@ public static class DependencyInjection
         services.TryAddScoped<ListWorkspaceMembers>();
         services.TryAddScoped<ChangeMemberRole>();
         services.TryAddScoped<RemoveWorkspaceMember>();
+        services.TryAddScoped<CreateWorkspaceInvitation>();
+        services.TryAddScoped<ListWorkspaceInvitations>();
+        services.TryAddScoped<RevokeWorkspaceInvitation>();
+        services.TryAddScoped<AcceptWorkspaceInvitation>();
+        services.TryAddScoped<DeclineWorkspaceInvitation>();
         services.TryAddScoped<CreateTask>();
         services.TryAddScoped<ListTasks>();
         services.TryAddScoped<GetTask>();

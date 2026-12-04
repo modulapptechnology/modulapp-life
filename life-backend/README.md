@@ -304,13 +304,13 @@ Todas las propiedades `DateTime` del modelo se guardan en UTC y se leen con `Kin
 
 ### Modelo de espacios de trabajo
 
-`Workspace`, `WorkspaceMember` y `WorkspaceInvitation` (`Domain/Workspaces`) heredan de `BaseEntity` (GUID, auditoría, eliminación lógica y versión de fila). Se guardan en las tablas `Workspaces`, `WorkspaceMembers` y `WorkspaceInvitations`, configuradas en `Persistence/Configuration` y expuestas en `LifeDbContext`. La creación de espacios está en "Creación de espacios de trabajo"; la pertenencia y las invitaciones se implementan sobre este modelo.
+`Workspace`, `WorkspaceMember` y `WorkspaceInvitation` (`Domain/Workspaces`) heredan de `BaseEntity` (GUID, auditoría, eliminación lógica y versión de fila). Se guardan en las tablas `Workspaces`, `WorkspaceMembers` y `WorkspaceInvitations`, configuradas en `Persistence/Configuration` y expuestas en `LifeDbContext`. La creación de espacios está en "Creación de espacios de trabajo"; la pertenencia y las invitaciones se describen en "Gestión de miembros del espacio" e "Invitaciones y asignación de miembros".
 
 | Entidad | Campos y reglas |
 |---|---|
 | `Workspace` | `Name` (obligatorio, hasta 200), `Description` (opcional, hasta 1000), `Type` (`WorkspaceType`: `Personal`, `Household`, `Other`; `Personal` por defecto), `Status` (`WorkspaceStatus`: `Active`, `Archived`; `Active` por defecto) y `OwnerId`, obligatorio con clave foránea a `Users`. Como `OwnerId` no admite nulos, la base impide un espacio sin propietario. |
 | `WorkspaceMember` | `WorkspaceId`, `UserId` y `Role` (`WorkspaceRole`: `Member`, `Admin`, `Owner`; `Member` por defecto). Índice único `(WorkspaceId, UserId)` filtrado `"IsDeleted" = false`: un usuario pertenece una sola vez a un mismo espacio, y quien salió (eliminación lógica) puede volver a unirse. Un segundo índice único sobre `WorkspaceId` filtrado `"IsDeleted" = false AND "Role" = 2` admite como máximo un miembro `Owner` por espacio. |
-| `WorkspaceInvitation` | `WorkspaceId`, `Email` (hasta 320, sin distinguir mayúsculas), `Role`, `TokenHash` (solo el hash, hasta 64; único entre activos), `Status` (`InvitationStatus`: `Pending`, `Accepted`, `Revoked`, `Expired`) y `ExpiresAt`. |
+| `WorkspaceInvitation` | `WorkspaceId`, `Email` (hasta 320, sin distinguir mayúsculas), `Role`, `TokenHash` (solo el hash, hasta 64; único entre activos), `Status` (`InvitationStatus`: `Pending`, `Accepted`, `Revoked`, `Expired`, `Declined`) y `ExpiresAt`. |
 
 Todas las claves foráneas son obligatorias, con borrado `Restrict` e índice, y cada columna `enum` tiene su `CHECK` (`CK_Workspaces_Type`, `CK_Workspaces_Status`, `CK_WorkspaceMembers_Role`, `CK_WorkspaceInvitations_Role`, `CK_WorkspaceInvitations_Status`), generado con `EnumCheckConstraint`. Que el propietario de un espacio figure también como miembro `Owner` lo garantiza la lógica de negocio, no la base. La migración es `AddWorkspacesTables`.
 
@@ -371,7 +371,7 @@ Las fechas se guardan en UTC junto con la zona horaria original, para mostrarlas
 
 ### Gestión de miembros del espacio
 
-`WorkspacesController` expone tres rutas más sobre `/api/v1/workspaces/{workspaceId}/members`. Las invitaciones, la salida voluntaria y la transferencia de la propiedad no forman parte de esta funcionalidad.
+`WorkspacesController` expone tres rutas más sobre `/api/v1/workspaces/{workspaceId}/members`. Las invitaciones se describen en la sección siguiente; la salida voluntaria y la transferencia de la propiedad no forman parte de esta funcionalidad.
 
 | Ruta | Política | Respuestas |
 |---|---|---|
@@ -384,6 +384,29 @@ Las fechas se guardan en UTC junto con la zona horaria original, para mostrarlas
 - **Auditoría**: cada cambio queda registrado en la misma transacción con `MemberRoleChanged` o `MemberRemoved` y `AuditResourceType.WorkspaceMember` (el recurso es la fila de membresía). Los valores nuevos exigieron la migración `AddWorkspaceMemberAuditActions`, que amplía los `CHECK` de `AuditEvents`.
 - **Casos de uso**: `ListWorkspaceMembers`, `ChangeMemberRole` y `RemoveWorkspaceMember`; `IWorkspaceMemberRepository` carga la membresía con seguimiento. El rol del solicitante se lee con `IWorkspaceMembershipReader.FindRoleAsync`.
 - **Pruebas**: `ChangeMemberRoleTests`, `RemoveWorkspaceMemberTests`, `ChangeMemberRoleRequestValidatorTests` y `ListWorkspaceMembersTests` (`Application.Tests`) y `WorkspaceMembersTests` de la API con repositorios en memoria (sin base de datos).
+
+### Invitaciones y asignación de miembros
+
+`WorkspacesController` suma tres rutas sobre `/api/v1/workspaces/{workspaceId}/invitations` y `InvitationsController` expone la respuesta del invitado en `/api/v1/invitations`. La salida voluntaria y la transferencia de la propiedad no forman parte de esta funcionalidad; las pantallas quedan fuera del alcance.
+
+| Ruta | Política | Respuestas |
+|---|---|---|
+| `POST …/invitations` | `WorkspaceAdmin` | `201` con la invitación (`id`, `email`, `role`, `status`, `expiresAt`, `createdAt`; nunca el token). Cuerpo `{ "email", "role": "Member" \| "Admin" }`. `400` si el correo no es válido o el rol es `Owner` o no existe. `403` si el rol pedido supera al del solicitante. `404` si no es miembro. `409` si el espacio está archivado o el correo ya es miembro. |
+| `GET …/invitations` | `WorkspaceAdmin` | `200` con las invitaciones del espacio, de la más reciente a la más antigua, con el estado vigente (una pendiente vencida se informa `Expired`). |
+| `DELETE …/invitations/{invitationId}` | `WorkspaceAdmin` | `204`. `403` si la invitación tiene un rol superior al del solicitante. `404` si no existe. `409` si ya no está pendiente (aceptada, rechazada, revocada o vencida). |
+| `POST /api/v1/invitations/accept` | Sesión | `200` con `{ "outcome", "workspaceId" }`. Cuerpo `{ "token" }`. `400` sin token. `403` si el correo de la cuenta no coincide, no está verificado o la cuenta está bloqueada. `404` si el token no existe. `409` si venció, ya se usó, se rechazó, se revocó o el espacio está archivado. |
+| `POST /api/v1/invitations/decline` | Sesión | `204`. Mismo cuerpo y mismos `400`, `403`, `404` y `409` que aceptar. |
+
+- **Token**: `IVerificationTokenService.Create` genera un valor aleatorio de 32 bytes; solo se guarda su hash SHA-256 (`TokenHash`) y el valor en claro viaja únicamente en el enlace del correo (`?token=…`). Es de un solo uso: aceptar, rechazar o revocar cierra la invitación y la deja fuera de `CanBeAnswered`.
+- **Vencimiento**: `WorkspaceInvitation.ExpiresAt` se fija al crear con `WorkspaceInvitations:TokenLifetimeDays` (7 por defecto). No hay un proceso en segundo plano: el vencimiento se evalúa al usarla (`CanBeAnswered`, `StatusAt`) y, cuando alguien la consulta o intenta responderla, `ExpireIfDue` guarda `Expired`.
+- **Configuración**: `WorkspaceInvitations:TokenLifetimeDays` y `WorkspaceInvitations:AcceptUrl` (URL `http` o `https` absoluta a la que apunta el enlace; por defecto `http://localhost:8081/invitations/accept`). Un valor inválido detiene el arranque, igual que en la recuperación de acceso.
+- **Reglas de creación** (`CreateWorkspaceInvitation`): solo `Admin` y `Owner` invitan (política de la ruta); el rol pedido no puede superar al del solicitante (un `Admin` puede invitar `Admin`) y `Owner` no es asignable. Si el correo ya es miembro responde `409`. Una invitación pendiente anterior para el mismo correo y espacio se revoca antes de emitir la nueva, así que reenviar invalida el enlace previo.
+- **Reglas de aceptación** (`AcceptWorkspaceInvitation`, `InvitationAnswerRules`): el usuario de la sesión debe tener el mismo correo que la invitación (sin distinguir mayúsculas), con el correo verificado y sin estar bloqueado. En la misma transacción se crea el `WorkspaceMember` con el rol invitado y la invitación pasa a `Accepted`; si ya era miembro no se duplica la pertenencia. Rechazar (`DeclineWorkspaceInvitation`) aplica las mismas comprobaciones y deja `Declined`. Dos respuestas simultáneas con el mismo token terminan en `409` para la segunda por la concurrencia optimista.
+- **Correo**: plantilla `EmailTemplate.WorkspaceInvitation` en `es` y `en`, con los valores `link`, `days`, `workspace` e `inviter` (el asunto no lleva datos del usuario). El idioma es el de la cuenta del invitado si existe, o el de `Accept-Language`. Si el envío falla, el error se registra con el id de la invitación y la creación responde `201` igual; el administrador puede reenviar creando otra.
+- **Persistencia**: `IWorkspaceInvitationRepository` (`FindAsync`, `FindByHashAsync`, `ListPendingAsync`, `ListByWorkspaceAsync`, `Add`) con `WorkspaceInvitationRepository`; `IWorkspaceMemberRepository` suma `Add`. La migración `AddDeclinedInvitationStatus` agrega el estado `Declined` al `CHECK` `CK_WorkspaceInvitations_Status` (la tabla ya existía).
+- **Auditoría**: no se registran eventos de invitaciones en esta funcionalidad (agregarlos exigiría ampliar los `CHECK` de `AuditEvents`).
+- **Casos de uso**: `CreateWorkspaceInvitation`, `ListWorkspaceInvitations`, `RevokeWorkspaceInvitation`, `AcceptWorkspaceInvitation` y `DeclineWorkspaceInvitation` (`Application/Workspaces`).
+- **Pruebas**: `WorkspaceInvitationTests` (`Domain.Tests`), `CreateWorkspaceInvitationTests`, `AcceptWorkspaceInvitationTests`, `DeclineWorkspaceInvitationTests`, `RevokeWorkspaceInvitationTests`, `ListWorkspaceInvitationsTests` e `InvitationRequestValidatorTests` (`Application.Tests`) y `WorkspaceInvitationEmailTests` (`Infrastructure.Tests`, sin base de datos).
 
 ### Crear tareas
 
@@ -488,12 +511,12 @@ Gmail exige una contraseña de aplicación (con la verificación en dos pasos ac
 
 #### Correo transaccional
 
-El envío de correo es común a todos los casos de uso (verificación hoy; recuperación de acceso e invitaciones después):
+El envío de correo es común a todos los casos de uso (verificación, recuperación de acceso e invitaciones):
 
 | Pieza | Capa | Función |
 |---|---|---|
 | `IEmailSender`, `EmailMessage`, `EmailTemplate`, `EmailValueKeys` | `Application/Email` | Contrato: el caso de uso indica destinatario, plantilla, valores e idioma; no conoce el proveedor. |
-| `EmailTemplateRenderer` | `Infrastructure/Email` | Resuelve asunto y devuelve un `RenderedEmail` con el cuerpo en HTML y en texto plano, por plantilla e idioma (`es` y `en`; cualquier otro idioma o ninguno usa `es`). Ambos cuerpos salen de la misma definición de la plantilla, así que dicen lo mismo. Reemplaza los marcadores `{code}`, `{link}` y `{minutes}` en una sola pasada (un valor que parezca un marcador no se vuelve a reemplazar). En el HTML los valores se escapan (`& < > " '`); el texto plano los lleva tal cual. Una plantilla nueva se agrega a su catálogo y a `EmailTemplate`. |
+| `EmailTemplateRenderer` | `Infrastructure/Email` | Resuelve asunto y devuelve un `RenderedEmail` con el cuerpo en HTML y en texto plano, por plantilla e idioma (`es` y `en`; cualquier otro idioma o ninguno usa `es`). Ambos cuerpos salen de la misma definición de la plantilla, así que dicen lo mismo. Reemplaza los marcadores `{code}`, `{link}`, `{minutes}`, `{days}`, `{workspace}` y `{inviter}` en una sola pasada (un valor que parezca un marcador no se vuelve a reemplazar). En el HTML los valores se escapan (`& < > " '`); el texto plano los lleva tal cual. Una plantilla nueva se agrega a su catálogo y a `EmailTemplate`. |
 | `RetryingEmailSender` | `Infrastructure/Email` | Implementa `IEmailSender`: renderiza, envía y reintenta con espera creciente. Un error de configuración (`InvalidOperationException`) o una cancelación no se reintentan. Tras el último intento relanza el error. |
 | `IEmailTransport`: `SmtpEmailTransport`, `LoggingEmailTransport` | `Infrastructure/Email` | Entrega según `Email:Provider`. `SmtpEmailTransport` arma un solo mensaje `multipart/alternative` (texto plano más la vista HTML), de modo que los clientes que no muestran HTML reciben el mismo mensaje en texto. Un proveedor nuevo implementa `IEmailTransport` y se agrega en `AddInfrastructure`. |
 

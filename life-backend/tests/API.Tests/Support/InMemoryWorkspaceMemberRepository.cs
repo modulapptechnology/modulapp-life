@@ -6,6 +6,11 @@ namespace Life.API.Tests.Support;
 public sealed class InMemoryWorkspaceMemberRepository(InMemoryWorkspaceRepository workspaces)
     : IWorkspaceMemberRepository
 {
+    public void Add(WorkspaceMember member)
+    {
+        workspaces.Workspaces.Single(workspace => workspace.Id == member.WorkspaceId).Members.Add(member);
+    }
+
     public Task<WorkspaceMember?> FindAsync(
         Guid workspaceId,
         Guid userId,
