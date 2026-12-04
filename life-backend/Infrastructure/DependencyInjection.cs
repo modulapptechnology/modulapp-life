@@ -1,14 +1,17 @@
 using System.Text;
 using Life.Application.Email;
 using Life.Application.Subscriptions;
+using Life.Application.Translation;
 using Life.Application.Users;
 using Life.Application.Workspaces;
 using Life.Infrastructure.Email;
 using Life.Infrastructure.Security;
 using Life.Infrastructure.Subscriptions;
+using Life.Infrastructure.Translation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Life.Infrastructure;
 
@@ -38,8 +41,89 @@ public static class DependencyInjection
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
         services.AddSingleton<IVerificationTokenService, VerificationTokenService>();
         AddEmailSender(services, configuration);
+        AddTranslation(services, configuration);
 
         return services;
+    }
+
+    private static void AddTranslation(IServiceCollection services, IConfiguration configuration)
+    {
+        var options = BuildTranslationOptions(configuration);
+
+        services.AddSingleton(options);
+        services.TryAddSingleton(TimeProvider.System);
+
+        if (options.IsConfigured)
+        {
+            services.AddSingleton<ITranslationSource>(provider => new HttpTranslationSource(
+                CreateTranslationClient(options),
+                options,
+                provider.GetRequiredService<ILogger<HttpTranslationSource>>()));
+        }
+        else
+        {
+            services.AddSingleton<ITranslationSource, DisabledTranslationSource>();
+        }
+
+        services.AddSingleton<ITranslator, CachedTranslator>();
+    }
+
+    private static HttpClient CreateTranslationClient(TranslationOptions options)
+    {
+        var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+
+        return new HttpClient(handler) { BaseAddress = options.BaseUrl, Timeout = options.Timeout };
+    }
+
+    private static TranslationOptions BuildTranslationOptions(IConfiguration configuration)
+    {
+        var section = configuration.GetSection(TranslationOptions.SectionName);
+        var baseUrlValue = section[TranslationOptions.BaseUrlKey];
+        var applicationId = section[TranslationOptions.ApplicationIdKey]?.Trim() ?? string.Empty;
+        var apiKey = section[TranslationOptions.ApiKeyKey]?.Trim() ?? string.Empty;
+        var defaultLanguage = section[TranslationOptions.DefaultLanguageKey];
+        Uri? baseUrl = null;
+
+        if (!string.IsNullOrWhiteSpace(baseUrlValue))
+        {
+            if (!Uri.TryCreate(baseUrlValue.Trim(), UriKind.Absolute, out baseUrl)
+                || (baseUrl.Scheme != Uri.UriSchemeHttp && baseUrl.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new InvalidOperationException(
+                    $"The setting '{section.Path}:{TranslationOptions.BaseUrlKey}' must be an absolute "
+                        + "http or https URL.");
+            }
+
+            if (applicationId.Length == 0 || apiKey.Length == 0)
+            {
+                throw new InvalidOperationException(
+                    $"The settings '{section.Path}:{TranslationOptions.ApplicationIdKey}' and "
+                        + $"'{section.Path}:{TranslationOptions.ApiKeyKey}' are required when "
+                        + $"'{section.Path}:{TranslationOptions.BaseUrlKey}' is set. "
+                        + "Set the key with user-secrets or an environment variable.");
+            }
+
+            baseUrl = new Uri(baseUrl.AbsoluteUri.TrimEnd('/') + "/", UriKind.Absolute);
+        }
+
+        var minutes = ReadPositiveNumber(
+            section,
+            TranslationOptions.CacheMinutesKey,
+            TranslationOptions.DefaultCacheMinutes);
+        var seconds = ReadPositiveNumber(
+            section,
+            TranslationOptions.TimeoutSecondsKey,
+            TranslationOptions.DefaultTimeoutSeconds);
+
+        return new TranslationOptions(
+            baseUrl,
+            applicationId,
+            apiKey,
+            string.IsNullOrWhiteSpace(defaultLanguage)
+                ? TranslationOptions.DefaultLanguageValue
+                : defaultLanguage.Trim().ToLowerInvariant(),
+            TimeSpan.FromMinutes(minutes),
+            TimeSpan.FromSeconds(seconds));
     }
 
     private static void AddSubscriptionReconciliation(

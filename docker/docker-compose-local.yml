@@ -48,6 +48,9 @@ services:
       Email__Smtp__UserName: ${SMTP_USERNAME:?Set SMTP_USERNAME in .env (see .env.example)}
       Email__Smtp__Password: ${SMTP_PASSWORD:?Set SMTP_PASSWORD in .env (see .env.example)}
       Email__Smtp__FromAddress: ${SMTP_USERNAME}
+      Translation__BaseUrl: ${TRANSLATION_SERVER_URL:-}
+      Translation__ApplicationId: ${TRANSLATION_SERVER_APPLICATION_ID:-}
+      Translation__ApiKey: ${TRANSLATION_SERVER_API_KEY:-}
     ports:
       - "5187:5187"
     depends_on:
