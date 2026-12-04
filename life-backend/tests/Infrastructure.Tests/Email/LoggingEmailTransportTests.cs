@@ -11,7 +11,9 @@ public class LoggingEmailTransportTests
         var logger = new CapturingLogger<LoggingEmailTransport>();
         var sut = new LoggingEmailTransport(logger);
 
-        await sut.SendAsync("person@life.test", "Your verification code", "code 123456");
+        await sut.SendAsync(
+            "person@life.test",
+            new RenderedEmail("Your verification code", "code 123456", "<p>code 123456</p>"));
 
         var message = Assert.Single(logger.Entries).Message;
         Assert.Equal(

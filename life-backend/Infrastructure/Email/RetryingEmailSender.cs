@@ -20,7 +20,7 @@ public sealed class RetryingEmailSender(
         {
             try
             {
-                await transport.SendAsync(message.To, rendered.Subject, rendered.Body, cancellationToken);
+                await transport.SendAsync(message.To, rendered, cancellationToken);
 
                 return;
             }

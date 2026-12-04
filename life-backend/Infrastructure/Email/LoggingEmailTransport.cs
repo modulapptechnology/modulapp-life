@@ -4,7 +4,7 @@ namespace Life.Infrastructure.Email;
 
 public sealed class LoggingEmailTransport(ILogger<LoggingEmailTransport> logger) : IEmailTransport
 {
-    public Task SendAsync(string to, string subject, string body, CancellationToken cancellationToken = default)
+    public Task SendAsync(string to, RenderedEmail email, CancellationToken cancellationToken = default)
     {
         logger.LogInformation(
             "Email to {Recipient} was not delivered because the Log provider only records the send.",

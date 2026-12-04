@@ -44,12 +44,13 @@ public class RetryingEmailSenderTests
         await sut.SendAsync(_message);
 
         Assert.Equal(
-            (1, _address, "Your verification code", true),
+            (1, _address, "Your verification code", true, true),
             (
                 transport.Attempts,
                 transport.Sent.Single().To,
-                transport.Sent.Single().Subject,
-                transport.Sent.Single().Body.Contains(_code, StringComparison.Ordinal)));
+                transport.Sent.Single().Email.Subject,
+                transport.Sent.Single().Email.TextBody.Contains(_code, StringComparison.Ordinal),
+                transport.Sent.Single().Email.HtmlBody.Contains(_code, StringComparison.Ordinal)));
     }
 
     [Fact]
