@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Life.API.Tests.Support;
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Users;
 using Life.Domain.Users;
@@ -44,6 +45,7 @@ public class LoginTests(ApiFactory api)
                 services.AddSingleton<IUserRepository>(users);
                 services.AddSingleton<IRefreshTokenRepository>(new InMemoryRefreshTokenRepository(users));
                 services.AddSingleton<IUnitOfWork, PassThroughUnitOfWork>();
+                services.AddSingleton<IAuditLog, NullAuditLog>();
             });
         });
 

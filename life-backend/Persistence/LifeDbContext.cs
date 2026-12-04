@@ -1,3 +1,4 @@
+using Life.Domain.Audit;
 using Life.Domain.Sync;
 using Life.Domain.Tasks;
 using Life.Domain.Users;
@@ -40,6 +41,8 @@ public class LifeDbContext(
     public DbSet<TaskLink> TaskLinks => Set<TaskLink>();
 
     public DbSet<SyncOperationLog> SyncOperationLogs => Set<SyncOperationLog>();
+
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {

@@ -1,7 +1,9 @@
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Tasks;
 using Life.Application.Tests.Support;
 using Life.Application.Workspaces;
+using Life.Domain.Audit;
 using Life.Domain.Tasks;
 using Life.Domain.Workspaces;
 using NSubstitute;
@@ -20,6 +22,8 @@ public class DeleteTaskTests
 
     private readonly ITaskRepository _tasks = Substitute.For<ITaskRepository>();
 
+    private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
+
     private readonly TaskItem _task = new() { Id = _taskId, WorkspaceId = _workspaceId };
 
     private DeleteTask CreateSut(
@@ -35,7 +39,7 @@ public class DeleteTaskTests
         _tasks.FindAsync(_workspaceId, _taskId, Arg.Any<CancellationToken>()).Returns(taskExists ? _task : null);
         _tasks.HasSubtasksAsync(_taskId, Arg.Any<CancellationToken>()).Returns(hasSubtasks);
 
-        return new DeleteTask(_workspaces, _tasks, unitOfWork ?? new PassThroughUnitOfWork());
+        return new DeleteTask(_workspaces, _tasks, unitOfWork ?? new PassThroughUnitOfWork(), _audit);
     }
 
     [Fact]
@@ -106,5 +110,31 @@ public class DeleteTaskTests
         var outcome = await sut.ExecuteAsync(_userId, _workspaceId, _taskId);
 
         Assert.Equal(TaskChangeOutcome.VersionConflict, outcome);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAnExistingTask_RecordsTheDeletion()
+    {
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(_userId, _workspaceId, _taskId);
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.TaskDeleted,
+            AuditResourceType.Task,
+            _taskId,
+            _userId,
+            _workspaceId,
+            AuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAnUnknownTask_DoesNotRecordAnything()
+    {
+        var sut = CreateSut(taskExists: false);
+
+        await sut.ExecuteAsync(_userId, _workspaceId, _taskId);
+
+        _audit.DidNotReceiveWithAnyArgs().Record(default!);
     }
 }

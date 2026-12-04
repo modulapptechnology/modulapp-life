@@ -1,4 +1,6 @@
+using Life.Application.Audit;
 using Life.Application.Common;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 
 namespace Life.Application.Users;
@@ -8,6 +10,7 @@ public sealed class LoginUser(
     IPasswordHasher passwordHasher,
     SessionIssuer sessionIssuer,
     IUnitOfWork unitOfWork,
+    IAuditLog audit,
     LoginOptions options,
     TimeProvider timeProvider)
 {
@@ -37,7 +40,17 @@ public sealed class LoginUser(
                     OccurredAt = now,
                 });
 
-                if (outcome != LoginOutcome.Succeeded)
+                var succeeded = outcome == LoginOutcome.Succeeded;
+
+                audit.Record(new AuditEntry(
+                    succeeded ? AuditAction.LoginSucceeded : AuditAction.LoginFailed,
+                    AuditResourceType.User,
+                    user?.Id,
+                    user?.Id,
+                    null,
+                    succeeded ? AuditOutcome.Succeeded : AuditOutcome.Failed));
+
+                if (!succeeded)
                 {
                     return null;
                 }

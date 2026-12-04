@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Life.API.Tests.Support;
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Email;
 using Life.Application.Users;
@@ -51,6 +52,7 @@ public class PasswordChangeTests(ApiFactory api)
                 services.AddSingleton<IRefreshTokenRepository>(refreshTokens);
                 services.AddSingleton<IEmailSender>(sender);
                 services.AddSingleton<IUnitOfWork, PassThroughUnitOfWork>();
+                services.AddSingleton<IAuditLog, NullAuditLog>();
             });
         });
 

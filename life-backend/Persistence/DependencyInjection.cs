@@ -1,9 +1,11 @@
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Sync;
 using Life.Application.Tasks;
 using Life.Application.Users;
 using Life.Application.VersionHistory;
 using Life.Application.Workspaces;
+using Life.Persistence.Audit;
 using Life.Persistence.Sync;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -41,6 +43,8 @@ public static class DependencyInjection
 
         services.AddSingleton(BuildVersionHistoryOptions(configuration));
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<IAuditEventRepository, AuditEventRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IPasswordResetRepository, PasswordResetRepository>();

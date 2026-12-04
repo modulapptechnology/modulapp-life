@@ -92,7 +92,14 @@ public class WorkspacesController : ApiControllerBase
         [FromServices] ArchiveWorkspace archiveWorkspace,
         CancellationToken cancellationToken)
     {
-        var outcome = await archiveWorkspace.ExecuteAsync(workspaceId, cancellationToken);
+        var userId = User.GetUserId();
+
+        if (userId is null)
+        {
+            return NoSession();
+        }
+
+        var outcome = await archiveWorkspace.ExecuteAsync(userId.Value, workspaceId, cancellationToken);
 
         return outcome switch
         {

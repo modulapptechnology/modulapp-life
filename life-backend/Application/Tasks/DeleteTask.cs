@@ -1,5 +1,7 @@
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Workspaces;
+using Life.Domain.Audit;
 using Life.Domain.Workspaces;
 
 namespace Life.Application.Tasks;
@@ -7,7 +9,8 @@ namespace Life.Application.Tasks;
 public sealed class DeleteTask(
     IWorkspaceRepository workspaces,
     ITaskRepository tasks,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    IAuditLog audit)
 {
     public async Task<TaskChangeOutcome> ExecuteAsync(
         Guid userId,
@@ -46,6 +49,13 @@ public sealed class DeleteTask(
 
                     task.DeletedById = userId;
                     tasks.Remove(task);
+                    audit.Record(new AuditEntry(
+                        AuditAction.TaskDeleted,
+                        AuditResourceType.Task,
+                        taskId,
+                        userId,
+                        workspaceId,
+                        AuditOutcome.Succeeded));
 
                     return TaskChangeOutcome.Succeeded;
                 },

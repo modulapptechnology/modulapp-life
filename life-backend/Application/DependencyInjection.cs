@@ -1,4 +1,5 @@
 using FluentValidation;
+using Life.Application.Audit;
 using Life.Application.Sync;
 using Life.Application.Tasks;
 using Life.Application.Users;
@@ -35,6 +36,7 @@ public static class DependencyInjection
         services.TryAddScoped<UpdateTask>();
         services.TryAddScoped<DeleteTask>();
         services.TryAddScoped<SynchronizeChanges>();
+        services.TryAddScoped<ListAuditEvents>();
 
         return services;
     }

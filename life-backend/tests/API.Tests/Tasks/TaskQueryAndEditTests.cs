@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Life.API.Tests.Support;
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Tasks;
 using Life.Application.Workspaces;
@@ -77,6 +78,7 @@ public class TaskQueryAndEditTests(ApiFactory api)
             services.AddSingleton<IWorkspaceMembershipReader>(memberships);
             services.AddSingleton<ITaskRepository>(_tasks);
             services.AddSingleton<IUnitOfWork, PassThroughUnitOfWork>();
+            services.AddSingleton<IAuditLog, NullAuditLog>();
         }));
         var client = factory.CreateClient();
 

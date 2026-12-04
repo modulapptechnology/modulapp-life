@@ -1,4 +1,6 @@
+using Life.Application.Audit;
 using Life.Application.Common;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 
 namespace Life.Application.Users;
@@ -9,6 +11,7 @@ public sealed class ResetPassword(
     IPasswordHasher passwordHasher,
     IVerificationTokenService tokenService,
     IUnitOfWork unitOfWork,
+    IAuditLog audit,
     TimeProvider timeProvider)
 {
     public async Task<bool> ExecuteAsync(
@@ -40,6 +43,14 @@ public sealed class ResetPassword(
                 {
                     session.Revoke(now);
                 }
+
+                audit.Record(new AuditEntry(
+                    AuditAction.PasswordReset,
+                    AuditResourceType.User,
+                    token.UserId,
+                    token.UserId,
+                    null,
+                    AuditOutcome.Succeeded));
 
                 return true;
             },

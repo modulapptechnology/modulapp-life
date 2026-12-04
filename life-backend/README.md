@@ -532,6 +532,52 @@ El caso de uso `Application/Subscriptions/ReconcileSubscriptions` compara el est
 
 `Application.Tests/Subscriptions/ReconcileSubscriptionsTests` prueba la corrección, la idempotencia, las alertas, los fallos del proveedor, los lotes y el bloqueo; `Infrastructure.Tests/Subscriptions/InProcessReconciliationLockTests`, el bloqueo en proceso.
 
+### Auditoría de operaciones relevantes
+
+Cada operación relevante deja un evento de auditoría con quién la hizo, qué hizo, sobre qué recurso, en qué espacio de trabajo, con qué resultado, cuándo y con qué identificador de correlación. Es una tabla propia, `AuditEvents`, distinta de las columnas de fecha de `BaseEntity` y de `LoginAttempts` (que sigue guardando el correo y la IP de cada intento de acceso).
+
+- **Modelo** (`Domain/Audit`): `AuditEvent` (`Id`, `OccurredAt` en UTC, `ActorUserId` opcional, `Action`, `ResourceType`, `ResourceId`, `WorkspaceId` opcional, `Outcome`, `CorrelationId`). No hereda de `BaseEntity`: no tiene eliminación lógica, versión de fila ni `SyncVersion`, y todas sus propiedades son `init`. Las claves foráneas a `Users` y `Workspaces` son opcionales con borrado `Restrict`; `Action`, `ResourceType` y `Outcome` tienen `CHECK` y hay índices por `(WorkspaceId, OccurredAt)`, `ActorUserId` y `(Action, OccurredAt)`. Se creó con la migración `AddAuditEvents`.
+- **Operaciones registradas** (`AuditAction`):
+
+| Acción | Dónde se registra | Resultado |
+|---|---|---|
+| `UserRegistered` | `RegisterUser` | `Succeeded` |
+| `LoginSucceeded` / `LoginFailed` | `LoginUser` (sin actor si el correo no existe) | `Succeeded` / `Failed` |
+| `SessionEnded` | `EndSession` | `Succeeded` |
+| `PasswordChanged` / `PasswordChangeRejected` | `ChangePassword` (contraseña actual incorrecta) | `Succeeded` / `Failed` |
+| `PasswordReset` | `ResetPassword` | `Succeeded` |
+| `AccessDenied` | `ProblemAuthorizationResultHandler`, en cada `403` sobre una ruta con `{workspaceId}` | `Denied` |
+| `WorkspaceArchived` | `ArchiveWorkspace` | `Succeeded` |
+| `TaskDeleted` | `DeleteTask` | `Succeeded` |
+| `SubscriptionReconciled` | `ReconcileSubscriptions`, solo si corrige (sin actor: lo hace el sistema) | `Succeeded` |
+
+- **Mecanismo reutilizable**: un caso de uso inyecta `IAuditLog` (`Application/Audit`) y llama `Record(new AuditEntry(...))` dentro de `IUnitOfWork.ExecuteInTransactionAsync`; el evento se guarda en la misma transacción que la operación, así que si esta se revierte el evento no queda, y los rechazos (`LoginFailed`, `PasswordChangeRejected`) se guardan aunque la operación devuelva un error. `Persistence/Audit/AuditLog` completa la fecha y el `CorrelationId`. Para registrar una operación nueva se agrega un valor a `AuditAction` (y a `AuditResourceType` si hace falta), una migración que actualice los `CHECK` y la llamada a `Record`.
+- **Correlación**: `ICorrelationIdAccessor` entrega el identificador de la solicitud. `API/Auditing/HttpCorrelationIdAccessor` usa la cabecera `X-Correlation-Id` si trae 1 a 64 caracteres entre letras, dígitos, `-`, `_`, `.` y `:`; si no, el `TraceId` de la actividad actual o el `TraceIdentifier` de la solicitud. Cuando se implemente el ticket de identificadores de correlación solo cambia esta implementación.
+- **Sin datos sensibles**: el evento no guarda contraseñas, tokens, correos ni contenido de tareas; solo identificadores, la acción, el resultado y la fecha.
+- **Solo escritura**: no existe ningún endpoint que cree, modifique ni elimine eventos. En el servidor, `EntityAuditing.Apply` lanza `InvalidOperationException` si el `DbContext` intenta guardar un `AuditEvent` modificado o eliminado, y la migración crea el trigger `audit_events_write_only` en PostgreSQL, que rechaza cualquier `UPDATE` o `DELETE` sobre la tabla aunque venga de SQL directo.
+- **Consulta**: `GET /api/v1/workspaces/{workspaceId}/audit-events` (`AuditEventsController`, política `WorkspaceAdmin`: `401` sin sesión, `404` si no es miembro, `403` si es `Member`). Filtros opcionales por `action`, `outcome`, `actorUserId`, `from` y `to`, con `page` y `pageSize` (50 por defecto, 100 como máximo; fuera de rango responde `400`), ordenados del más reciente al más antiguo. Solo devuelve los eventos de ese espacio: los que no pertenecen a ninguno (registro, inicio y cierre de sesión, cambios de contraseña, suscripciones) no tienen un endpoint de consulta, porque hoy no existe un rol de plataforma; se consultan directamente en la base.
+- **Pruebas**: `Application.Tests` (un caso por operación registrada y `ListAuditEventsRequestValidatorTests`), `API.Tests/Audit/AuditEventsEndpointTests` (autorización, `403` auditado, `405` y `404` sin ruta de escritura), `API.Tests/Database/AuditEventConfigurationTests` (modelo y rechazo de cambios) y `HttpCorrelationIdAccessorTests`. El trigger y la consulta real contra PostgreSQL se comprueban con los comandos de "Verificar la auditoría con Docker".
+
+#### Verificar la auditoría con Docker
+
+Desde `docker`, con `docker/.env` configurado. El primer comando aplica las migraciones en el contenedor `life-postgres`, que es una base local de pruebas:
+
+```powershell
+docker compose -f docker-compose-local.yml up -d postgres
+docker compose -f docker-compose-local.yml run --rm migrations
+docker exec -it life-postgres psql -U postgres -d ModulLifeDev -c "\d \"AuditEvents\""
+docker exec -it life-postgres psql -U postgres -d ModulLifeDev -c "SELECT tgname FROM pg_trigger WHERE tgrelid = '\"AuditEvents\"'::regclass AND NOT tgisinternal;"
+```
+
+Debe listar la tabla con sus índices y `CHECK`, y el trigger `audit_events_write_only`. Para comprobar que es de solo escritura:
+
+```powershell
+docker exec -it life-postgres psql -U postgres -d ModulLifeDev -c "INSERT INTO \"AuditEvents\" (\"Id\", \"OccurredAt\", \"Action\", \"ResourceType\", \"Outcome\") VALUES (gen_random_uuid(), now(), 1, 0, 0);"
+docker exec -it life-postgres psql -U postgres -d ModulLifeDev -c "UPDATE \"AuditEvents\" SET \"Outcome\" = 1;"
+docker exec -it life-postgres psql -U postgres -d ModulLifeDev -c "DELETE FROM \"AuditEvents\";"
+```
+
+El `INSERT` responde `INSERT 0 1`; el `UPDATE` y el `DELETE` fallan con `Audit events are write-only and cannot be modified or deleted.` El evento de prueba se puede quitar con `TRUNCATE "AuditEvents";`, que el trigger por fila no bloquea.
 ### Restricciones de integridad
 
 La base impide los estados inconsistentes sin depender del código. Toda entidad nueva sigue esta convención:
