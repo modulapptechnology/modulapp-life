@@ -1,6 +1,8 @@
+using Life.Application.Audit;
 using Life.Application.Email;
 using Life.Application.Tests.Support;
 using Life.Application.Users;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -22,6 +24,8 @@ public class ChangePasswordTests
 
     private readonly Guid _currentSession = Guid.NewGuid();
 
+    private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
+
     public ChangePasswordTests()
     {
         _hasher.Verify("Abcdefgh12", "old-hash").Returns(true);
@@ -38,6 +42,7 @@ public class ChangePasswordTests
             _hasher,
             _sender,
             new PassThroughUnitOfWork(),
+            _audit,
             new FixedTimeProvider(_now),
             NullLogger<ChangePassword>.Instance);
     }
@@ -198,5 +203,45 @@ public class ChangePasswordTests
             new ChangePasswordRequest("Abcdefgh12", "Zyxwvuts98"));
 
         Assert.Equal(ChangePasswordOutcome.AccountUnavailable, outcome);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithTheCurrentPassword_RecordsThePasswordChange()
+    {
+        var user = StoreUser();
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(
+            user.Id,
+            _currentSession,
+            new ChangePasswordRequest("Abcdefgh12", "Zyxwvuts98"));
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.PasswordChanged,
+            AuditResourceType.User,
+            user.Id,
+            user.Id,
+            null,
+            AuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAWrongCurrentPassword_RecordsTheRejection()
+    {
+        var user = StoreUser();
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(
+            user.Id,
+            _currentSession,
+            new ChangePasswordRequest("Wrongpass12", "Zyxwvuts98"));
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.PasswordChangeRejected,
+            AuditResourceType.User,
+            user.Id,
+            user.Id,
+            null,
+            AuditOutcome.Failed));
     }
 }

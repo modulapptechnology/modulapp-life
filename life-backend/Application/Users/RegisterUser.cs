@@ -1,6 +1,8 @@
 using System.Globalization;
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Email;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 using Microsoft.Extensions.Logging;
 
@@ -12,6 +14,7 @@ public sealed class RegisterUser(
     IVerificationTokenService tokenService,
     IEmailSender emailSender,
     IUnitOfWork unitOfWork,
+    IAuditLog audit,
     EmailVerificationOptions options,
     TimeProvider timeProvider,
     ILogger<RegisterUser> logger)
@@ -40,7 +43,17 @@ public sealed class RegisterUser(
         try
         {
             await unitOfWork.ExecuteInTransactionAsync(
-                innerToken => users.AddAsync(user, verification, innerToken),
+                async innerToken =>
+                {
+                    await users.AddAsync(user, verification, innerToken);
+                    audit.Record(new AuditEntry(
+                        AuditAction.UserRegistered,
+                        AuditResourceType.User,
+                        user.Id,
+                        user.Id,
+                        null,
+                        AuditOutcome.Succeeded));
+                },
                 cancellationToken);
         }
         catch (DuplicateEmailException)

@@ -1,5 +1,7 @@
+using Life.Application.Audit;
 using Life.Application.Tests.Support;
 using Life.Application.Users;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 using NSubstitute;
 
@@ -17,6 +19,8 @@ public class ResetPasswordTests
 
     private readonly IVerificationTokenService _tokens = Substitute.For<IVerificationTokenService>();
 
+    private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
+
     public ResetPasswordTests()
     {
         _tokens.Hash("plain-token").Returns("hashed-token");
@@ -33,6 +37,7 @@ public class ResetPasswordTests
             _hasher,
             _tokens,
             new PassThroughUnitOfWork(),
+            _audit,
             new FixedTimeProvider(_now));
     }
 
@@ -150,5 +155,33 @@ public class ResetPasswordTests
         var reset = await sut.ExecuteAsync(new ResetPasswordRequest("plain-token", "Abcdefgh12"));
 
         Assert.Equal((false, "old-hash"), (reset, user.PasswordHash));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAValidToken_RecordsThePasswordReset()
+    {
+        var user = NewUser();
+        StoreToken(user);
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(new ResetPasswordRequest("plain-token", "Abcdefgh12"));
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.PasswordReset,
+            AuditResourceType.User,
+            user.Id,
+            user.Id,
+            null,
+            AuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAnUnknownToken_DoesNotRecordAnything()
+    {
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(new ResetPasswordRequest("other-token", "Abcdefgh12"));
+
+        _audit.DidNotReceiveWithAnyArgs().Record(default!);
     }
 }

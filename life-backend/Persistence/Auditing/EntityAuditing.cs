@@ -1,3 +1,4 @@
+using Life.Domain.Audit;
 using Life.Domain.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -8,6 +9,8 @@ public static class EntityAuditing
 {
     public static void Apply(ChangeTracker changeTracker, DateTime utcNow)
     {
+        RejectAuditEventChanges(changeTracker);
+
         foreach (var entry in changeTracker.Entries<BaseEntity>().ToList())
         {
             switch (entry.State)
@@ -28,6 +31,17 @@ public static class EntityAuditing
                     entry.Entity.UpdatedAt = utcNow;
                     break;
             }
+        }
+    }
+
+    private static void RejectAuditEventChanges(ChangeTracker changeTracker)
+    {
+        var changed = changeTracker.Entries<AuditEvent>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+
+        if (changed)
+        {
+            throw new InvalidOperationException("Audit events are write-only and cannot be modified or deleted.");
         }
     }
 }

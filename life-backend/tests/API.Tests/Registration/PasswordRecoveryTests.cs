@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Life.API.Tests.Support;
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Email;
 using Life.Application.Users;
@@ -54,6 +55,7 @@ public class PasswordRecoveryTests(ApiFactory api)
                 services.AddSingleton<IPasswordResetRepository>(new InMemoryPasswordResetRepository(users));
                 services.AddSingleton<IEmailSender>(sender);
                 services.AddSingleton<IUnitOfWork, PassThroughUnitOfWork>();
+                services.AddSingleton<IAuditLog, NullAuditLog>();
             });
         });
 

@@ -1,9 +1,11 @@
 using System.Threading.RateLimiting;
 using Asp.Versioning;
+using Life.API.Auditing;
 using Life.API.Authorization;
 using Life.API.Filters;
 using Life.API.OpenApi;
 using Life.API.Subscriptions;
+using Life.Application.Audit;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace Life.API.Extensions;
@@ -56,6 +58,8 @@ public static class ApiServiceCollectionExtensions
             options.AddDocumentTransformer<BearerSecurityDocumentTransformer>();
             options.AddOperationTransformer<AuthorizationOperationTransformer>();
         });
+        services.AddHttpContextAccessor();
+        services.AddSingleton<ICorrelationIdAccessor, HttpCorrelationIdAccessor>();
         services.AddRateLimiting(configuration);
 
         var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];

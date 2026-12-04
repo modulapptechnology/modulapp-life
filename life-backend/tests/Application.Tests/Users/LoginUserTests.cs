@@ -1,5 +1,7 @@
+using Life.Application.Audit;
 using Life.Application.Tests.Support;
 using Life.Application.Users;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 using NSubstitute;
 
@@ -27,6 +29,8 @@ public class LoginUserTests
 
     private readonly List<LoginAttempt> _attempts = [];
 
+    private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
+
     public LoginUserTests()
     {
         _users.When(users => users.AddLoginAttempt(Arg.Any<LoginAttempt>()))
@@ -45,6 +49,7 @@ public class LoginUserTests
             _hasher,
             new SessionIssuer(_issuer, _tokenService, _refreshTokens, _refreshOptions),
             new PassThroughUnitOfWork(),
+            _audit,
             _options,
             new FixedTimeProvider(_now));
     }
@@ -257,5 +262,55 @@ public class LoginUserTests
         await sut.ExecuteAsync(new LoginRequest("person@life.test", "Abcdefgh12"), null);
 
         Assert.Empty(_storedRefreshTokens);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithValidCredentials_RecordsTheSuccessfulLogin()
+    {
+        var user = StoreUser();
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(new LoginRequest("person@life.test", "Abcdefgh12"), "10.0.0.1");
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.LoginSucceeded,
+            AuditResourceType.User,
+            user.Id,
+            user.Id,
+            null,
+            AuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithWrongPassword_RecordsTheFailedLogin()
+    {
+        var user = StoreUser(passwordMatches: false);
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(new LoginRequest("person@life.test", "Abcdefgh12"), "10.0.0.1");
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.LoginFailed,
+            AuditResourceType.User,
+            user.Id,
+            user.Id,
+            null,
+            AuditOutcome.Failed));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithUnknownEmail_RecordsTheFailedLoginWithoutActor()
+    {
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(new LoginRequest("nobody@life.test", "Abcdefgh12"), "10.0.0.1");
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.LoginFailed,
+            AuditResourceType.User,
+            null,
+            null,
+            null,
+            AuditOutcome.Failed));
     }
 }

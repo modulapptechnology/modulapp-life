@@ -1,4 +1,6 @@
+using Life.Application.Audit;
 using Life.Application.Common;
+using Life.Domain.Audit;
 using Microsoft.Extensions.Logging;
 
 namespace Life.Application.Subscriptions;
@@ -9,6 +11,7 @@ public sealed class ReconcileSubscriptions(
     IReconciliationLock reconciliationLock,
     IReconciliationAlerts alerts,
     IUnitOfWork unitOfWork,
+    IAuditLog audit,
     SubscriptionReconciliationOptions options,
     TimeProvider timeProvider,
     ILogger<ReconcileSubscriptions> logger)
@@ -133,6 +136,13 @@ public sealed class ReconcileSubscriptions(
                 {
                     await store.ApplyAsync(local.Id, remote, token);
                     await store.RecordAsync(entry, token);
+                    audit.Record(new AuditEntry(
+                        AuditAction.SubscriptionReconciled,
+                        AuditResourceType.Subscription,
+                        local.Id,
+                        null,
+                        null,
+                        AuditOutcome.Succeeded));
                 },
                 cancellationToken);
             tally.Corrected++;

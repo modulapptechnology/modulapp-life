@@ -1,6 +1,8 @@
+using Life.Application.Audit;
 using Life.Application.Email;
 using Life.Application.Tests.Support;
 using Life.Application.Users;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
@@ -21,6 +23,8 @@ public class RegisterUserTests
 
     private readonly IEmailSender _sender = Substitute.For<IEmailSender>();
 
+    private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
+
     public RegisterUserTests()
     {
         _hasher.Hash(Arg.Any<string>()).Returns("hashed-password");
@@ -35,6 +39,7 @@ public class RegisterUserTests
             _tokens,
             _sender,
             new PassThroughUnitOfWork(),
+            _audit,
             new EmailVerificationOptions(_lifetime),
             new FixedTimeProvider(_now),
             NullLogger<RegisterUser>.Instance);
@@ -159,5 +164,26 @@ public class RegisterUserTests
         var action = () => sut.ExecuteAsync(new RegisterUserRequest("person@life.test", "Abcdefgh12"));
 
         await Assert.ThrowsAsync<OperationCanceledException>(action);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithValidRequest_RecordsTheRegistration()
+    {
+        User? stored = null;
+        await _users.AddAsync(
+            Arg.Do<User>(user => stored = user),
+            Arg.Any<EmailVerificationToken>(),
+            Arg.Any<CancellationToken>());
+        var sut = CreateSut();
+
+        await sut.ExecuteAsync(new RegisterUserRequest("person@life.test", "Abcdefgh12"));
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.UserRegistered,
+            AuditResourceType.User,
+            stored?.Id,
+            stored?.Id,
+            null,
+            AuditOutcome.Succeeded));
     }
 }

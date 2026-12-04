@@ -1,5 +1,7 @@
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Email;
+using Life.Domain.Audit;
 using Life.Domain.Users;
 using Microsoft.Extensions.Logging;
 
@@ -11,6 +13,7 @@ public sealed class ChangePassword(
     IPasswordHasher passwordHasher,
     IEmailSender emailSender,
     IUnitOfWork unitOfWork,
+    IAuditLog audit,
     TimeProvider timeProvider,
     ILogger<ChangePassword> logger)
 {
@@ -25,6 +28,11 @@ public sealed class ChangePassword(
 
         User? changedUser = null;
 
+        void Record(AuditAction action, AuditOutcome outcome)
+        {
+            audit.Record(new AuditEntry(action, AuditResourceType.User, userId, userId, null, outcome));
+        }
+
         var outcome = await unitOfWork.ExecuteInTransactionAsync(
             async innerToken =>
             {
@@ -37,6 +45,8 @@ public sealed class ChangePassword(
 
                 if (!passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
                 {
+                    Record(AuditAction.PasswordChangeRejected, AuditOutcome.Failed);
+
                     return ChangePasswordOutcome.CurrentPasswordIncorrect;
                 }
 
@@ -56,6 +66,7 @@ public sealed class ChangePassword(
                     }
                 }
 
+                Record(AuditAction.PasswordChanged, AuditOutcome.Succeeded);
                 changedUser = user;
 
                 return ChangePasswordOutcome.Changed;

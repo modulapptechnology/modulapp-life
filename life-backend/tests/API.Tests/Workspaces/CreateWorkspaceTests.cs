@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Life.API.Tests.Support;
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Workspaces;
 using Life.Domain.Workspaces;
@@ -24,6 +25,7 @@ public class CreateWorkspaceTests(ApiFactory api)
         {
             services.AddSingleton<IWorkspaceRepository>(workspaces);
             services.AddSingleton<IUnitOfWork, PassThroughUnitOfWork>();
+            services.AddSingleton<IAuditLog, NullAuditLog>();
 
             if (limit is not null)
             {

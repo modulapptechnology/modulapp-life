@@ -113,3 +113,9 @@ Content-Type: application/json
   "plannedAt": "2026-12-10T08:00:00Z",
   "dueAt": "2026-12-11T18:00:00Z"
 }
+
+
+### List the audit events of a workspace (requires the accessToken of an Admin or Owner; optional filters)
+GET {{API_HostAddress}}/api/v1/workspaces/<workspaceId>/audit-events?action=9&outcome=0&page=1&pageSize=50
+Authorization: Bearer <accessToken>
+X-Correlation-Id: my-request-001

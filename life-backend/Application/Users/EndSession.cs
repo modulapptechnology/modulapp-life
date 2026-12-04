@@ -1,4 +1,6 @@
+using Life.Application.Audit;
 using Life.Application.Common;
+using Life.Domain.Audit;
 
 namespace Life.Application.Users;
 
@@ -6,6 +8,7 @@ public sealed class EndSession(
     IRefreshTokenRepository refreshTokens,
     IVerificationTokenService tokenService,
     IUnitOfWork unitOfWork,
+    IAuditLog audit,
     TimeProvider timeProvider)
 {
     public async Task ExecuteAsync(string? refreshToken, CancellationToken cancellationToken = default)
@@ -34,6 +37,14 @@ public sealed class EndSession(
                 {
                     member.Revoke(now);
                 }
+
+                audit.Record(new AuditEntry(
+                    AuditAction.SessionEnded,
+                    AuditResourceType.Session,
+                    token.FamilyId,
+                    token.UserId,
+                    null,
+                    AuditOutcome.Succeeded));
 
                 return true;
             },

@@ -1,5 +1,7 @@
+using Life.Application.Audit;
 using Life.Application.Subscriptions;
 using Life.Application.Tests.Support;
+using Life.Domain.Audit;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
@@ -14,6 +16,8 @@ public class ReconcileSubscriptionsTests
     private readonly IReconciliationAlerts _alerts = Substitute.For<IReconciliationAlerts>();
 
     private readonly IReconciliationLock _lock = Substitute.For<IReconciliationLock>();
+
+    private readonly IAuditLog _audit = Substitute.For<IAuditLog>();
 
     public ReconcileSubscriptionsTests()
     {
@@ -57,6 +61,7 @@ public class ReconcileSubscriptionsTests
             _lock,
             _alerts,
             new PassThroughUnitOfWork(),
+            _audit,
             new SubscriptionReconciliationOptions(true, TimeSpan.FromMinutes(60), batchSize),
             new FixedTimeProvider(_now),
             NullLogger<ReconcileSubscriptions>.Instance);
@@ -235,5 +240,40 @@ public class ReconcileSubscriptionsTests
         Assert.Equal(
             (new ReconciliationSummary(2, 1, 0, 0), SubscriptionStatus.Canceled, SubscriptionStatus.Active),
             (summary, store.Subscriptions[0].Status, store.Subscriptions[1].Status));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenTheProviderDiffers_RecordsTheCorrectionAsASystemEvent()
+    {
+        var local = NewLocal(1, SubscriptionStatus.Active);
+        var store = new InMemorySubscriptionStore([local]);
+        var client = NewClient(
+            SubscriptionProvider.Apple,
+            _ => new ProviderSubscriptionState(SubscriptionStatus.Canceled, _expiry));
+        var sut = CreateSut(store, [client]);
+
+        await sut.ExecuteAsync();
+
+        _audit.Received(1).Record(new AuditEntry(
+            AuditAction.SubscriptionReconciled,
+            AuditResourceType.Subscription,
+            local.Id,
+            null,
+            null,
+            AuditOutcome.Succeeded));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenTheStateAlreadyMatches_DoesNotRecordAnything()
+    {
+        var store = new InMemorySubscriptionStore([NewLocal(1, SubscriptionStatus.Active)]);
+        var client = NewClient(
+            SubscriptionProvider.Apple,
+            _ => new ProviderSubscriptionState(SubscriptionStatus.Active, _expiry));
+        var sut = CreateSut(store, [client]);
+
+        await sut.ExecuteAsync();
+
+        _audit.DidNotReceiveWithAnyArgs().Record(default!);
     }
 }

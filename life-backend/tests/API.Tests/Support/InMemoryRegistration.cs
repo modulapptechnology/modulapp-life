@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Email;
 using Life.Application.Users;
@@ -174,6 +175,13 @@ public sealed class CapturingEmailSender : IEmailSender
         _sent.Enqueue((message.To, token));
 
         return Task.CompletedTask;
+    }
+}
+
+public sealed class NullAuditLog : IAuditLog
+{
+    public void Record(AuditEntry entry)
+    {
     }
 }
 

@@ -23,6 +23,55 @@ namespace Life.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Life.Domain.Audit.AuditEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("ResourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ResourceType")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("Action", "OccurredAt");
+
+                    b.HasIndex("WorkspaceId", "OccurredAt");
+
+                    b.ToTable("AuditEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AuditEvents_Action", "\"Action\" IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)");
+
+                            t.HasCheckConstraint("CK_AuditEvents_Outcome", "\"Outcome\" IN (0, 1, 2)");
+
+                            t.HasCheckConstraint("CK_AuditEvents_ResourceType", "\"ResourceType\" IN (0, 1, 2, 3, 4)");
+                        });
+                });
+
             modelBuilder.Entity("Life.Domain.Sync.SyncOperationLog", b =>
                 {
                     b.Property<Guid>("Id")
@@ -838,6 +887,23 @@ namespace Life.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_WorkspaceMembers_Role", "\"Role\" IN (0, 1, 2)");
                         });
+                });
+
+            modelBuilder.Entity("Life.Domain.Audit.AuditEvent", b =>
+                {
+                    b.HasOne("Life.Domain.Users.User", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Life.Domain.Workspaces.Workspace", "Workspace")
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("Workspace");
                 });
 
             modelBuilder.Entity("Life.Domain.Sync.SyncOperationLog", b =>
