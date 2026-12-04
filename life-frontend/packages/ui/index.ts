@@ -64,3 +64,5 @@ export * from './components/templates/web/ModulDetailViewWeb/ModulDetailViewWeb'
 export * from './components/templates/web/ModulAuthViewWeb/ModulAuthViewWeb';
 export * from './components/templates/web/ModulSettingsViewWeb/ModulSettingsViewWeb';
 export * from './components/templates/web/ModulAgendaViewWeb/ModulAgendaViewWeb';
+export * from './components/molecules/ModulSummarySection/ModulSummarySection';
+export * from './components/organisms/ModulHomeView/ModulHomeView';
