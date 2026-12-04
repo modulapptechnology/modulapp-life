@@ -55,10 +55,14 @@ public static class DependencyInjection
 
         if (options.IsConfigured)
         {
-            services.AddSingleton<ITranslationSource>(provider => new HttpTranslationSource(
-                CreateTranslationClient(options),
+            services.AddSingleton<ITranslationSource>(provider => new ResilientTranslationSource(
+                new HttpTranslationSource(
+                    CreateTranslationClient(options),
+                    options,
+                    provider.GetRequiredService<ILogger<HttpTranslationSource>>()),
                 options,
-                provider.GetRequiredService<ILogger<HttpTranslationSource>>()));
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<ResilientTranslationSource>>()));
         }
         else
         {
@@ -123,7 +127,23 @@ public static class DependencyInjection
                 ? TranslationOptions.DefaultLanguageValue
                 : defaultLanguage.Trim().ToLowerInvariant(),
             TimeSpan.FromMinutes(minutes),
-            TimeSpan.FromSeconds(seconds));
+            TimeSpan.FromSeconds(seconds),
+            ReadPositiveNumber(
+                section,
+                TranslationOptions.RetryCountKey,
+                TranslationOptions.DefaultRetryCount),
+            TimeSpan.FromSeconds(ReadPositiveNumber(
+                section,
+                TranslationOptions.RetryDelaySecondsKey,
+                TranslationOptions.DefaultRetryDelaySeconds)),
+            ReadPositiveNumber(
+                section,
+                TranslationOptions.CircuitFailureThresholdKey,
+                TranslationOptions.DefaultCircuitFailureThreshold),
+            TimeSpan.FromSeconds(ReadPositiveNumber(
+                section,
+                TranslationOptions.CircuitBreakSecondsKey,
+                TranslationOptions.DefaultCircuitBreakSeconds)));
     }
 
     private static void AddSubscriptionReconciliation(

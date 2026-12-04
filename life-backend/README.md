@@ -614,7 +614,8 @@ var text = await translator.TranslateAsync(
 - **Consulta**: `GET {BaseUrl}/api/v1/applications/{ApplicationId}/translations/{language}` con la clave en la cabecera `X-Api-Key`, la misma que usa el frontend. Un idioma se pide completo y se guarda en memoria.
 - **Parámetros**: cada `{nombre}` del texto se reemplaza por su valor; un marcador sin valor queda tal cual.
 - **Respaldo, sin error**: se prueba el idioma pedido (en minúsculas), su idioma base (`en-US` → `en`) y el idioma por defecto; si ninguno tiene la clave, se devuelve la propia clave. Un servicio caído, lento (más de `TimeoutSeconds`), con una respuesta inválida o que rechaza la clave tampoco lanza excepción.
-- **Caché**: en memoria, por idioma, `CacheMinutes` de vigencia. Si el servicio falla, se reintenta a los 30 segundos y, si ya había textos de ese idioma, se siguen usando. Se guardan como máximo 64 idiomas, porque el idioma viene del usuario.
+- **Caché**: en memoria, por idioma, `CacheMinutes` de vigencia. Si el servicio falla, se reintenta a los 30 segundos y, si ya había textos de ese idioma, se siguen usando.
+- **Indisponibilidad**: `ResilientTranslationSource` envuelve a `HttpTranslationSource`. Una consulta fallida se repite hasta `RetryCount` veces con una espera que se duplica (1 s, 2 s, 4 s). Tras `CircuitFailureThreshold` fallos seguidos el circuito se abre y durante `CircuitBreakSeconds` no se llama al servicio (se usan la caché o la clave); pasado ese tiempo se prueba una consulta y, si responde, el circuito se cierra. Cada reintento y la apertura o el cierre del circuito quedan en el registro (nivel `Warning` o `Information`), junto con el estado o el tipo de excepción de cada fallo. Sin dependencias nuevas. Se guardan como máximo 64 idiomas, porque el idioma viene del usuario.
 - **Seguridad**: la clave de API no se versiona ni se escribe en logs ni en errores (solo se registra el código de estado y el tipo de excepción).
 - **Sin configurar**: sin `Translation:BaseUrl` no se llama a ningún servicio y `ITranslator` devuelve la clave.
 
@@ -626,10 +627,14 @@ var text = await translator.TranslateAsync(
 | `Translation:DefaultLanguage` | Idioma de respaldo; `es` por defecto. |
 | `Translation:CacheMinutes` | Vigencia de la caché; 10 por defecto. |
 | `Translation:TimeoutSeconds` | Espera máxima por consulta; 5 por defecto. |
+| `Translation:RetryCount` | Reintentos tras un fallo; 3 por defecto. |
+| `Translation:RetryDelaySeconds` | Espera antes del primer reintento, que se duplica en cada uno; 1 por defecto. |
+| `Translation:CircuitFailureThreshold` | Fallos seguidos que abren el circuito; 5 por defecto. |
+| `Translation:CircuitBreakSeconds` | Tiempo que el circuito permanece abierto; 60 por defecto. |
 
 En Docker, `docker/.env` define `TRANSLATION_SERVER_URL`, `TRANSLATION_SERVER_APPLICATION_ID` y `TRANSLATION_SERVER_API_KEY` (ver "Docker para desarrollo local"); desde el contenedor un servicio de la PC se alcanza con `http://host.docker.internal:<puerto>`.
 
-`Infrastructure.Tests/Translation` prueba el respaldo, los parámetros, la caché y su expiración, la lectura HTTP (cabecera, errores y respuesta inválida) y el registro y la validación de la configuración sin base de datos.
+`Infrastructure.Tests/Translation` prueba el respaldo, los parámetros, la caché y su expiración, los reintentos, el circuito de corte y su cierre, la lectura HTTP (cabecera, errores y respuesta inválida) y el registro y la validación de la configuración sin base de datos.
 
 ### Auditoría de operaciones relevantes
 
