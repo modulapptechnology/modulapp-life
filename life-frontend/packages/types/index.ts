@@ -101,3 +101,24 @@ export type Workspace = {
   role: WorkspaceRole;
   rowVersion: string;
 };
+
+export type HomeTask = {
+  id: string;
+  title: string;
+  status: string;
+  priority: string;
+  dueAt: string | null;
+};
+
+export type HomeEvent = {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+};
+
+export type HomeProject = {
+  id: string;
+  name: string;
+  status: string;
+};

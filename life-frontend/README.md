@@ -214,6 +214,17 @@ Los textos visibles se obtienen de ModulApp Translation en las tres apps. Todo e
 
 `createConnectivityMonitor` mantiene el estado: escucha la red del dispositivo (`expo-network` en móvil, los eventos `online`/`offline` del navegador en web y escritorio) y comprueba la alcanzabilidad del servidor con `GET api/v1/house` (`createServerProbe`; un `networkError`, un `timeout` o un `5xx` cuentan como no alcanzable) al arrancar, al cambiar la red y cada 15 s. Un cambio de estado solo se publica si se mantiene 2 s, para que la interfaz no parpadee. Cada app lo inicia al montarse desde `services/connectivity/`. La sincronización de datos y la cola de operaciones pendientes no forman parte de este módulo.
 
+## Pantalla de inicio
+
+Destino por defecto del layout común, en mobile (`apps/mobile/src/app/(tabs)/index.tsx`) y en web y escritorio (`apps/web/src/pages/HomePage.tsx`). Se arma con `ModulHomeView` (saludo, espacio activo y actualización) y un `ModulSummarySection` por resumen (`@life/ui`); el contenido de cada resumen lo agregan sus propios tickets.
+
+- **Datos**: `createHomeService(client, cache)` (`@life/core`) consulta con el cliente HTTP compartido el espacio activo (`GET api/v1/workspaces/{id}`), las tareas (`.../tasks`), los eventos (`.../events`) y los proyectos (`.../projects`), con `pageSize=20`, y adapta cada respuesta a `HomeTask`, `HomeEvent` o `HomeProject` (`@life/types`). Cada app lo crea en `services/home/`. El backend aún no expone `events` ni `projects`: hasta entonces esas secciones muestran su error con reintento.
+- **Caché**: `createTtlCache` guarda cada resultado por espacio y servicio durante `HOME_CACHE_TTL_MS` (60 s, `@life/constants`) y comparte una sola petición entre llamadas simultáneas. Un error no se guarda.
+- **Carga**: `useHomeSummary(service, workspaceId, moduleIds)` lanza las consultas en paralelo, una por sección (`useHomeSection`), y devuelve el estado de cada una (`loading`, `ready` o `error`) y la lista `sections` en el orden en que se muestran. Una sección con error no afecta a las demás y se reintenta sola con `retry`.
+- **Módulos habilitados**: solo se consultan las secciones cuyo módulo está habilitado: tareas (`tareas`), eventos (`agenda`) y proyectos (`proyectos`); el espacio activo no depende de ninguno. Hoy el catálogo no define `proyectos`, así que esa sección no se muestra hasta que exista.
+- **Espacio activo**: al cambiarlo, las secciones vuelven a cargar y nunca muestran los datos del anterior.
+- **Actualizar**: `refresh` recarga todas las secciones saltándose la caché. En mobile es el gesto de arrastrar hacia abajo (`RefreshControl`); en web, un botón.
+
 ## Almacenamiento seguro de la sesión
 
 Los tokens de la sesión (acceso y renovación) se guardan con la interfaz común `SessionTokenStorage` de `@life/core` (`load`, `save`, `clear`), con una implementación por plataforma. `createSessionServices` conecta el almacenamiento, el gestor de sesión (`createSessionManager`) y el cliente de la API; cada app lo crea en `services/session/`.

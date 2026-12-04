@@ -34,3 +34,9 @@ input:-webkit-autofill:active {
   align-items: center;
   justify-content: center;
 }
+
+.home-page {
+  display: flex;
+  flex: 1;
+  min-height: 100%;
+}
