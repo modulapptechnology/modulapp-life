@@ -399,6 +399,17 @@ Las fechas se guardan en UTC junto con la zona horaria original, para mostrarlas
 - **Auditoría**: `TaskItem.UpdatedById` y `DeletedById` (opcionales, clave foránea a `Users` con borrado `Restrict` e índice) guardan quién editó por última vez y quién eliminó; `UpdatedAt` y `DeletedAt` guardan cuándo. Se agregaron con la migración `AddAuditToTasks`. No hay una tabla de historial de cambios: el historial de versiones del contenido (`IHasVersionHistory`) sigue fuera de esta base.
 - **Pruebas**: `UpdateTaskTests`, `DeleteTaskTests`, `GetAndListTasksTests`, `TaskFilterTests` y los validadores (`Application.Tests`), `TaskQueryAndEditTests` de la API con repositorios en memoria y, con base de pruebas, `TaskPersistenceTests` (`Infrastructure.Tests`).
 
+### Crear eventos de agenda
+
+`EventsController` expone `POST /api/v1/workspaces/{workspaceId}/events`, que usa la política `WorkspaceMember`: el espacio de trabajo activo es el de la ruta. Sin sesión responde `401`; un espacio al que el usuario no pertenece, `404` (no se revela su existencia), y un rol por debajo del que exija la política, `403` (que además queda en la auditoría como `AccessDenied`). Hoy cualquier miembro puede crear eventos; si más adelante se exige otro rol, basta con cambiar la política del endpoint.
+
+- **Petición** (`CreateEventRequest`): `title` (obligatorio, hasta 300 caracteres), `description` (opcional, hasta 4000), `startAt` y `endAt` (obligatorios) y `timeZone` (opcional: identificador IANA, por ejemplo `America/Bogota`; `UTC` si no se envía). La recurrencia, los eventos de día completo y los vínculos con tareas quedan fuera de este endpoint: el evento se guarda con `IsAllDay` en `false` y sin recurrencia.
+- **Validación**: `CreateEventRequestValidator` valida el título, los largos, que existan las dos fechas, que `endAt` no sea anterior a `startAt` (pueden ser iguales) y que `timeZone` sea una zona que reconozca el sistema (`TimeZoneInfo.TryFindSystemTimeZoneById`); el `ValidationFilter` responde `400` con el detalle por campo. Los límites de largo coinciden con los de `EventConfiguration`. Una fecha sin zona se toma como UTC, igual que en las tareas (`TaskDates.ToUtc`).
+- **Resultado**: `CreateEvent` guarda el evento con el espacio de la ruta y el usuario de la sesión como autor, dentro de una transacción, y el endpoint responde `201` con `{ "id": "..." }`. Un espacio archivado responde `409` y no guarda nada.
+- **Auditoría**: la creación queda registrada con `AuditAction.EventCreated` y `AuditResourceType.Event`, en la misma transacción que el evento. Los valores nuevos exigieron la migración `AddEventCreatedAuditAction`, que actualiza los `CHECK` `CK_AuditEvents_Action` y `CK_AuditEvents_ResourceType`.
+- **Casos de uso y repositorio**: `CreateEvent` (`Application/Agenda`), `IEventRepository` (contrato en `Application`) y `EventRepository` (`Persistence`), registrados en `AddApplication` y `AddPersistence`.
+- **Pruebas**: `CreateEventTests` y `CreateEventRequestValidatorTests` (`Application.Tests`) y `CreateEventTests` de la API con repositorios en memoria (sin base de datos).
+
 ### Sincronización incremental e idempotente
 
 `SyncController` expone `POST /api/v1/workspaces/{workspaceId}/sync`, que usa la política `WorkspaceMember` (sin sesión `401`; espacio ajeno `404`). En una sola llamada el cliente envía un lote de operaciones y recibe los cambios del servidor posteriores a su último punto de sincronización. La resolución de conflictos no forma parte de este endpoint.
@@ -637,6 +648,7 @@ Cada operación relevante deja un evento de auditoría con quién la hizo, qué 
 | `AccessDenied` | `ProblemAuthorizationResultHandler`, en cada `403` sobre una ruta con `{workspaceId}` | `Denied` |
 | `WorkspaceArchived` | `ArchiveWorkspace` | `Succeeded` |
 | `TaskDeleted` | `DeleteTask` | `Succeeded` |
+| `EventCreated` | `CreateEvent` | `Succeeded` |
 | `SubscriptionReconciled` | `ReconcileSubscriptions`, solo si corrige (sin actor: lo hace el sistema) | `Succeeded` |
 
 - **Mecanismo reutilizable**: un caso de uso inyecta `IAuditLog` (`Application/Audit`) y llama `Record(new AuditEntry(...))` dentro de `IUnitOfWork.ExecuteInTransactionAsync`; el evento se guarda en la misma transacción que la operación, así que si esta se revierte el evento no queda, y los rechazos (`LoginFailed`, `PasswordChangeRejected`) se guardan aunque la operación devuelva un error. `Persistence/Audit/AuditLog` completa la fecha y el `CorrelationId`. Para registrar una operación nueva se agrega un valor a `AuditAction` (y a `AuditResourceType` si hace falta), una migración que actualice los `CHECK` y la llamada a `Record`.

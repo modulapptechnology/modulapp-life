@@ -1,3 +1,4 @@
+using Life.Application.Agenda;
 using Life.Application.Audit;
 using Life.Application.Common;
 using Life.Application.Sync;
@@ -51,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkspaceMembershipReader, WorkspaceMembershipReader>();
         services.AddScoped<IWorkspaceRepository, WorkspaceRepository>();
         services.AddScoped<ITaskRepository, TaskRepository>();
+        services.AddScoped<IEventRepository, EventRepository>();
         services.AddScoped<ISyncOperationLog, SyncOperationLogRepository>();
         services.AddScoped<ISyncEntityHandler, WorkspaceSyncHandler>();
 

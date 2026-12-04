@@ -246,11 +246,11 @@ namespace Life.Persistence.Migrations
 
                     b.ToTable("AuditEvents", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AuditEvents_Action", "\"Action\" IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10)");
+                            t.HasCheckConstraint("CK_AuditEvents_Action", "\"Action\" IN (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)");
 
                             t.HasCheckConstraint("CK_AuditEvents_Outcome", "\"Outcome\" IN (0, 1, 2)");
 
-                            t.HasCheckConstraint("CK_AuditEvents_ResourceType", "\"ResourceType\" IN (0, 1, 2, 3, 4)");
+                            t.HasCheckConstraint("CK_AuditEvents_ResourceType", "\"ResourceType\" IN (0, 1, 2, 3, 4, 5)");
                         });
                 });
 
