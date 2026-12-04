@@ -13,4 +13,5 @@ public enum AuditAction
     WorkspaceArchived = 8,
     TaskDeleted = 9,
     SubscriptionReconciled = 10,
+    EventCreated = 11,
 }

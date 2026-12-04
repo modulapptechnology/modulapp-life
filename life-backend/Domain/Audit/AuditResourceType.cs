@@ -7,4 +7,5 @@ public enum AuditResourceType
     Workspace = 2,
     Task = 3,
     Subscription = 4,
+    Event = 5,
 }

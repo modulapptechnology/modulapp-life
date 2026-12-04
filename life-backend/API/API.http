@@ -115,6 +115,20 @@ Content-Type: application/json
 }
 
 
+### Create an event in a workspace (requires the accessToken; the workspace comes from the route)
+POST {{API_HostAddress}}/api/v1/workspaces/<workspaceId>/events
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{
+  "title": "Planning",
+  "description": "Quarterly review",
+  "startAt": "2026-12-10T08:00:00Z",
+  "endAt": "2026-12-10T09:00:00Z",
+  "timeZone": "America/Bogota"
+}
+
+
 ### List the audit events of a workspace (requires the accessToken of an Admin or Owner; optional filters)
 GET {{API_HostAddress}}/api/v1/workspaces/<workspaceId>/audit-events?action=9&outcome=0&page=1&pageSize=50
 Authorization: Bearer <accessToken>
