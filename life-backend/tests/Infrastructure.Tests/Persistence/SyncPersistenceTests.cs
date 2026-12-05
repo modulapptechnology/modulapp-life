@@ -94,15 +94,29 @@ public class SyncPersistenceTests(MigratedDatabaseFixture database)
         var (user, workspace) = await SaveWorkspaceAsync(context);
         var handler = new WorkspaceSyncHandler(context);
         var syncContext = new SyncContext(workspace.Id, user.Id);
-        var first = await handler.ListChangesAsync(syncContext, 0, 10);
+        var first = await handler.ListChangesAsync(syncContext, 0, long.MaxValue, 10);
         var tracked = await context.Workspaces.SingleAsync(candidate => candidate.Id == workspace.Id);
-        var unchanged = await handler.ListChangesAsync(syncContext, first[0].SyncVersion, 10);
+        var unchanged = await handler.ListChangesAsync(syncContext, first[0].SyncVersion, long.MaxValue, 10);
         tracked.Name = "Renamed";
         await context.SaveChangesAsync();
 
-        var changed = await handler.ListChangesAsync(syncContext, first[0].SyncVersion, 10);
+        var changed = await handler.ListChangesAsync(syncContext, first[0].SyncVersion, long.MaxValue, 10);
 
         Assert.Equal((1, 0, 1), (first.Count, unchanged.Count, changed.Count));
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task ListChangesAsync_WithAVersionAboveTheLimit_DoesNotReturnIt()
+    {
+        await using var context = database.CreateContext();
+        var (user, workspace) = await SaveWorkspaceAsync(context);
+        var handler = new WorkspaceSyncHandler(context);
+        var syncContext = new SyncContext(workspace.Id, user.Id);
+        var all = await handler.ListChangesAsync(syncContext, 0, long.MaxValue, 10);
+
+        var limited = await handler.ListChangesAsync(syncContext, 0, all[0].SyncVersion - 1, 10);
+
+        Assert.Empty(limited);
     }
 
     [RequiresTestDatabaseFact]
@@ -119,6 +133,7 @@ public class SyncPersistenceTests(MigratedDatabaseFixture database)
         var changes = await handler.ListChangesAsync(
             new SyncContext(workspace.Id, user.Id),
             0,
+            long.MaxValue,
             10);
 
         var change = Assert.Single(changes);
@@ -136,6 +151,7 @@ public class SyncPersistenceTests(MigratedDatabaseFixture database)
         var changes = await handler.ListChangesAsync(
             new SyncContext(Guid.NewGuid(), user.Id),
             0,
+            long.MaxValue,
             10);
 
         Assert.Empty(changes);

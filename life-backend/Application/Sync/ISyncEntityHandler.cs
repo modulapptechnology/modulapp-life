@@ -12,6 +12,7 @@ public interface ISyncEntityHandler
     Task<IReadOnlyList<SyncChange>> ListChangesAsync(
         SyncContext context,
         long after,
+        long until,
         int limit,
         CancellationToken cancellationToken = default);
 }

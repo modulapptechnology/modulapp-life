@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<ITaskRepository, TaskRepository>();
         services.AddScoped<IEventRepository, EventRepository>();
         services.AddScoped<ISyncOperationLog, SyncOperationLogRepository>();
+        services.AddScoped<ISyncHorizon, SyncHorizonReader>();
         services.AddScoped<ISyncEntityHandler, WorkspaceSyncHandler>();
 
         return services;
