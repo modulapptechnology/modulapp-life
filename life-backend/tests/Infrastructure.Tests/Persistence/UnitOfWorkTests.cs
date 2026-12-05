@@ -54,6 +54,27 @@ public class UnitOfWorkTests(MigratedDatabaseFixture database)
     }
 
     [RequiresTestDatabaseFact]
+    public async Task ExecuteInTransactionAsync_WhenAnotherContextChangedTheRow_ThrowsAConcurrencyConflict()
+    {
+        var user = NewUser();
+        await using var context = database.CreateContext();
+        IUnitOfWork unitOfWork = new UnitOfWork(context);
+        context.Users.Add(user);
+        await context.SaveChangesAsync();
+        await using var other = database.CreateContext();
+        var sameUser = await other.Users.SingleAsync(candidate => candidate.Id == user.Id);
+        sameUser.Name = "First change";
+        await other.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => unitOfWork.ExecuteInTransactionAsync(_ =>
+        {
+            user.Name = "Second change";
+
+            return Task.CompletedTask;
+        }));
+    }
+
+    [RequiresTestDatabaseFact]
     public async Task ExecuteInTransactionAsync_WhenTheSaveViolatesAConstraint_DiscardsEveryChange()
     {
         var email = $"{Guid.NewGuid():N}@life.test";
