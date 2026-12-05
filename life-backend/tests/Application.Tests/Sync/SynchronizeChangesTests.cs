@@ -19,7 +19,19 @@ public class SynchronizeChangesTests
 
     private const long _versionThree = 3;
 
+    private const long _horizon = 100;
+
     private readonly FakeSyncOperationLog _log = new();
+
+    private readonly ISyncHorizon _syncHorizon = NewHorizon(_horizon);
+
+    private static ISyncHorizon NewHorizon(long version)
+    {
+        var syncHorizon = Substitute.For<ISyncHorizon>();
+        syncHorizon.ReadAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(version));
+
+        return syncHorizon;
+    }
 
     private static ISyncEntityHandler NewHandler(string entityType, params SyncChange[] changes)
     {
@@ -29,6 +41,7 @@ public class SynchronizeChangesTests
             .Returns(SyncApplyResult.Applied());
         handler.ListChangesAsync(
                 Arg.Any<SyncContext>(),
+                Arg.Any<long>(),
                 Arg.Any<long>(),
                 Arg.Any<int>(),
                 Arg.Any<CancellationToken>())
@@ -63,7 +76,7 @@ public class SynchronizeChangesTests
 
     private SynchronizeChanges CreateSut(IUnitOfWork? unitOfWork = null, params ISyncEntityHandler[] handlers)
     {
-        return new SynchronizeChanges(handlers, _log, unitOfWork ?? new PassThroughUnitOfWork());
+        return new SynchronizeChanges(handlers, _log, _syncHorizon, unitOfWork ?? new PassThroughUnitOfWork());
     }
 
     [Fact]
@@ -195,7 +208,7 @@ public class SynchronizeChangesTests
             .Returns(null, stored);
         log.AddAsync(Arg.Any<SyncOperationLog>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new DuplicateSyncOperationException(new InvalidOperationException())));
-        var sut = new SynchronizeChanges([NewHandler("task")], log, new PassThroughUnitOfWork());
+        var sut = new SynchronizeChanges([NewHandler("task")], log, _syncHorizon, new PassThroughUnitOfWork());
 
         var response = await sut.ExecuteAsync(_userId, _workspaceId, new SyncRequest(null, null, [operation]));
 
@@ -238,8 +251,68 @@ public class SynchronizeChangesTests
         await handler.Received(1).ListChangesAsync(
             new SyncContext(_workspaceId, _userId),
             _versionTwo,
+            _horizon,
             11,
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithAHorizonBelowTheLatestVersion_RequestsOnlyTheChangesUpToIt()
+    {
+        var handler = NewHandler("task");
+        var sut = new SynchronizeChanges([handler], _log, NewHorizon(_versionThree), new PassThroughUnitOfWork());
+
+        await sut.ExecuteAsync(_userId, _workspaceId, new SyncRequest(SyncCursor.Format(_versionOne), 10, []));
+
+        await handler.Received(1).ListChangesAsync(
+            new SyncContext(_workspaceId, _userId),
+            _versionOne,
+            _versionThree,
+            11,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WhenTheHorizonDoesNotPassTheCursor_ReturnsNoChangesAndKeepsTheCursor()
+    {
+        var handler = NewHandler("task", NewChange("task", _versionThree));
+        var sut = new SynchronizeChanges([handler], _log, NewHorizon(_versionTwo), new PassThroughUnitOfWork());
+        var cursor = SyncCursor.Format(_versionTwo);
+
+        var response = await sut.ExecuteAsync(_userId, _workspaceId, new SyncRequest(cursor, null, []));
+
+        Assert.Equal((cursor, false, 0), (response.NextCursor, response.HasMore, response.Changes.Count));
+        await handler.DidNotReceive().ListChangesAsync(
+            Arg.Any<SyncContext>(),
+            Arg.Any<long>(),
+            Arg.Any<long>(),
+            Arg.Any<int>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithOperationsInTheBatch_ReadsTheHorizonAfterApplyingThem()
+    {
+        var steps = new List<string>();
+        var handler = NewHandler("task");
+        handler.ApplyAsync(Arg.Any<SyncContext>(), Arg.Any<SyncOperationRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                steps.Add("apply");
+                return Task.FromResult(SyncApplyResult.Applied());
+            });
+        var syncHorizon = Substitute.For<ISyncHorizon>();
+        syncHorizon.ReadAsync(Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                steps.Add("horizon");
+                return Task.FromResult(_horizon);
+            });
+        var sut = new SynchronizeChanges([handler], _log, syncHorizon, new PassThroughUnitOfWork());
+
+        await sut.ExecuteAsync(_userId, _workspaceId, new SyncRequest(null, null, [NewOperation()]));
+
+        Assert.Equal(["apply", "horizon"], steps);
     }
 
     [Fact]

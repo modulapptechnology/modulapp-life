@@ -28,6 +28,7 @@ public sealed class WorkspaceSyncHandler(LifeDbContext context) : ISyncEntityHan
     public async Task<IReadOnlyList<SyncChange>> ListChangesAsync(
         SyncContext syncContext,
         long after,
+        long until,
         int limit,
         CancellationToken cancellationToken = default)
     {
@@ -35,7 +36,8 @@ public sealed class WorkspaceSyncHandler(LifeDbContext context) : ISyncEntityHan
             .AsNoTracking()
             .IgnoreQueryFilters()
             .Where(workspace => workspace.Id == syncContext.WorkspaceId
-                && workspace.SyncVersion > after)
+                && workspace.SyncVersion > after
+                && workspace.SyncVersion <= until)
             .OrderBy(workspace => workspace.SyncVersion)
             .Take(limit)
             .ToListAsync(cancellationToken);

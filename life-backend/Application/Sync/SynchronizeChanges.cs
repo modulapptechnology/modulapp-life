@@ -6,6 +6,7 @@ namespace Life.Application.Sync;
 public sealed class SynchronizeChanges(
     IEnumerable<ISyncEntityHandler> handlers,
     ISyncOperationLog operationLog,
+    ISyncHorizon horizon,
     IUnitOfWork unitOfWork)
 {
     public const string UnsupportedEntityTypeError = "unsupported_entity_type";
@@ -32,7 +33,10 @@ public sealed class SynchronizeChanges(
 
         SyncCursor.TryParse(request.Cursor, out var after);
         var pageSize = request.PageSize ?? SyncRequestValidator.DefaultPageSize;
-        var changes = await ListChangesAsync(context, after, pageSize, cancellationToken);
+        var until = await horizon.ReadAsync(cancellationToken);
+        var changes = until > after
+            ? await ListChangesAsync(context, after, until, pageSize, cancellationToken)
+            : [];
         var hasMore = changes.Count > pageSize;
         var page = changes.Take(pageSize).ToList();
         var nextCursor = page.Count > 0 ? page[^1].SyncVersion : after;
@@ -111,6 +115,7 @@ public sealed class SynchronizeChanges(
     private async Task<List<SyncChange>> ListChangesAsync(
         SyncContext context,
         long after,
+        long until,
         int pageSize,
         CancellationToken cancellationToken)
     {
@@ -118,7 +123,8 @@ public sealed class SynchronizeChanges(
 
         foreach (var handler in _handlers)
         {
-            changes.AddRange(await handler.ListChangesAsync(context, after, pageSize + 1, cancellationToken));
+            changes.AddRange(
+                await handler.ListChangesAsync(context, after, until, pageSize + 1, cancellationToken));
         }
 
         return changes.OrderBy(change => change.SyncVersion).ToList();
