@@ -101,6 +101,50 @@ public class WorkspaceEndpointsTests(DatabaseApiFactory api)
     }
 
     [RequiresTestDatabaseFact]
+    public async Task Update_AsTheOwner_ReturnsADifferentRowVersion()
+    {
+        var owner = await TestAccount.SignUpAsync(api);
+        var id = await TestWorkspaces.CreateAsync(owner, "Home");
+        var current = await TestWorkspaces.GetAsync(owner, id);
+
+        var response = await UpdateAsync(owner, id, "Renamed", current.RowVersion);
+
+        var body = await response.Content.ReadFromJsonAsync<WorkspaceSummaryResponse>();
+        Assert.NotEqual(current.RowVersion, body!.RowVersion);
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task Update_WithAStaleRowVersion_Returns409AndKeepsTheFirstChange()
+    {
+        var owner = await TestAccount.SignUpAsync(api);
+        var id = await TestWorkspaces.CreateAsync(owner, "Home");
+        var current = await TestWorkspaces.GetAsync(owner, id);
+        await UpdateAsync(owner, id, "First", current.RowVersion);
+
+        var response = await UpdateAsync(owner, id, "Second", current.RowVersion);
+
+        Assert.Equal(
+            (HttpStatusCode.Conflict, "First"),
+            (response.StatusCode, (await TestWorkspaces.ReadAsync(api, id)).Name));
+    }
+
+    [RequiresTestDatabaseFact]
+    public async Task Update_WithTheRowVersionOfTheLastRead_AcceptsASecondEdit()
+    {
+        var owner = await TestAccount.SignUpAsync(api);
+        var id = await TestWorkspaces.CreateAsync(owner, "Home");
+        var first = await TestWorkspaces.GetAsync(owner, id);
+        await UpdateAsync(owner, id, "First", first.RowVersion);
+        var second = await TestWorkspaces.GetAsync(owner, id);
+
+        var response = await UpdateAsync(owner, id, "Second", second.RowVersion);
+
+        Assert.Equal(
+            (HttpStatusCode.OK, "Second"),
+            (response.StatusCode, (await TestWorkspaces.ReadAsync(api, id)).Name));
+    }
+
+    [RequiresTestDatabaseFact]
     public async Task Update_WithoutName_Returns400AndKeepsTheData()
     {
         var owner = await TestAccount.SignUpAsync(api);
