@@ -145,6 +145,8 @@ jobs:
     env:
       # Solo el servidor: cada proyecto de pruebas crea y elimina su propia base ModulLife<Proyecto>Test
       ConnectionStrings__Test: Host=localhost;Port=5432;Username=postgres;Password=${{ secrets.TEST_DB_PASSWORD }}
+      # Cada prueba levanta su propia API y el runner solo permite 128 vigilantes de archivos (inotify)
+      DOTNET_USE_POLLING_FILE_WATCHER: 'true'
     steps:
       - uses: actions/checkout@v4
 
@@ -230,6 +232,8 @@ jobs:
           --health-start-period 20s
     env:
       ConnectionStrings__Test: Host=localhost;Port=5432;Username=postgres;Password=${{ secrets.TEST_DB_PASSWORD }}
+      # Cada prueba levanta su propia API y el runner solo permite 128 vigilantes de archivos (inotify)
+      DOTNET_USE_POLLING_FILE_WATCHER: 'true'
     steps:
       - uses: actions/checkout@v4
 
