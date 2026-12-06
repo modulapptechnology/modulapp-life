@@ -1,4 +1,4 @@
-name: life-local
+name: modulapp-life
 
 services:
   postgres:
@@ -63,6 +63,7 @@ services:
       dockerfile: docker/frontend/Dockerfile
       target: mobile-dev
     container_name: life-mobile
+    profiles: ["mobile"]
     sysctls:
       net.ipv6.conf.all.disable_ipv6: 1
     # Expo only prints the QR code when it runs in an interactive terminal.
@@ -100,6 +101,7 @@ services:
       dockerfile: docker/frontend/Dockerfile
       target: desktop-gui
     container_name: life-desktop
+    profiles: ["desktop"]
     # Docker has no IPv6 route: without this, the downloads (crates.io) try IPv6 first and fail.
     sysctls:
       net.ipv6.conf.all.disable_ipv6: 1
@@ -116,20 +118,13 @@ services:
       - desktop-target:/app/apps/desktop/src-tauri/target
       - cargo-registry:/root/.cargo/registry
 
-  desktop-check:
-    build:
-      context: ..
-      dockerfile: docker/frontend/Dockerfile
-      target: desktop-check
-    container_name: life-desktop-check
-    restart: "no"
-
   tests-backend:
     build:
       context: ..
       dockerfile: docker/backend/Dockerfile
       target: test
     container_name: life-tests-backend
+    profiles: ["checks"]
     restart: "no"
 
   tests-frontend:
@@ -138,6 +133,7 @@ services:
       dockerfile: docker/frontend/Dockerfile
       target: test
     container_name: life-tests-frontend
+    profiles: ["checks"]
     restart: "no"
 
 volumes:

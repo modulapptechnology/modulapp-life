@@ -190,10 +190,10 @@ Todo lo de Docker vive en la carpeta `docker/` de la raíz de `modulapp-life`:
 
 | Archivo | Para qué |
 |---|---|
-| `docker/docker-compose-local.yml` | Desarrollo: base de datos, API, web, móvil, escritorio y pruebas |
+| `docker/docker-compose-local.yml` | Desarrollo: base de datos, migraciones, API y web por defecto; móvil, escritorio y pruebas con perfiles |
 | `docker/docker-compose-prod.yml` | Producción: base de datos, API y web compilados |
 | `docker/backend/Dockerfile` | Imagen de la API (etapas `build`, `test` y `runtime`) |
-| `docker/frontend/Dockerfile` | Imágenes del frontend (etapas `web-dev`, `mobile-dev`, `test`, `desktop-gui`, `desktop-check` y `web`) |
+| `docker/frontend/Dockerfile` | Imágenes del frontend (etapas `web-dev`, `mobile-dev`, `test`, `desktop-gui` y `web`) |
 | `docker/web/nginx.conf` | Servidor de la web de producción |
 | `docker/.env.example` | Plantilla de variables (se copia a `docker/.env`, que no se versiona) |
 
@@ -209,11 +209,18 @@ Requisito: Docker Desktop (o Docker Engine con el plugin Compose).
 | `web` | La web con Vite | `5173` |
 | `mobile` | El servidor de Expo para la app móvil; el QR sale en su log (en `docker/.env`, `HOST_IP` debe ser la IP de la PC en la red para abrirlo desde un celular) | `8081` |
 | `desktop` | La ventana de Tauri en una pantalla virtual que se ve en el navegador (`http://localhost:6080/vnc.html?autoconnect=1&resize=scale`); la primera vez compila Rust (unos 10 minutos) y los volúmenes `desktop-target` y `cargo-registry` guardan lo compilado | `6080` |
-| `desktop-check` | Comprueba el TypeScript del escritorio (`typecheck` y `lint`) y termina | — |
 | `tests-backend` | Pruebas unitarias del backend (`Life.Domain.Tests` y `Life.Application.Tests`) | — |
-| `tests-frontend` | Pruebas del frontend (`npm test`: móvil, web, escritorio y paquetes) | — |
+| `tests-frontend` | Comprueba el frontend: `typecheck` y `lint` de todos los workspaces y después las pruebas (`npm test`: móvil, web, escritorio y paquetes); termina en el primer paso que falle | — |
 
-Los servicios `migrations`, `desktop-check`, `tests-backend` y `tests-frontend` terminan al acabar; los demás quedan en ejecución. Las migraciones son las de `Persistence/Migrations`, generadas para PostgreSQL: `migrations` las aplica sobre la base vacía y la `api` arranca cuando termina bien. En producción las migraciones no se aplican automáticamente. Las pruebas de integración y de flujos críticos (`API.Tests`, `Infrastructure.Tests`, `Flows.Tests`) no se ejecutan aquí porque necesitan una base de pruebas propia (ver "Entorno de pruebas de integración").
+Sin indicar nada, `docker compose up` inicia solo `postgres`, `migrations`, `api` y `web`. Los demás servicios pertenecen a un perfil y solo se construyen e inician cuando se piden:
+
+| Perfil | Servicios |
+|---|---|
+| `mobile` | `mobile` |
+| `desktop` | `desktop` |
+| `checks` | `tests-backend` y `tests-frontend` |
+
+Los servicios `migrations`, `tests-backend` y `tests-frontend` terminan al acabar; los demás quedan en ejecución. Las migraciones son las de `Persistence/Migrations`, generadas para PostgreSQL: `migrations` las aplica sobre la base vacía y la `api` arranca cuando termina bien. En producción las migraciones no se aplican automáticamente. Las pruebas de integración y de flujos críticos (`API.Tests`, `Infrastructure.Tests`, `Flows.Tests`) no se ejecutan aquí porque necesitan una base de pruebas propia (ver "Entorno de pruebas de integración").
 
 ### Variables
 
@@ -230,14 +237,22 @@ Se edita `.env`: `POSTGRES_PASSWORD` (contraseña del usuario `postgres`, que se
 Desde la carpeta `docker`:
 
 ```powershell
-docker compose -f docker-compose-local.yml up --build        # construye e inicia todo
+docker compose -f docker-compose-local.yml up --build        # construye e inicia postgres, migrations, api y web
+docker compose -f docker-compose-local.yml --profile mobile up --build   # además, la app móvil
+docker compose -f docker-compose-local.yml --profile desktop up --build  # además, la app de escritorio
+docker compose -f docker-compose-local.yml --profile checks up --build   # además, comprobaciones y pruebas
+docker compose -f docker-compose-local.yml --profile mobile --profile desktop --profile checks up --build  # todo
 docker compose -f docker-compose-local.yml ps -a             # estado de cada servicio (las pruebas terminan con "Exited (0)" si pasaron)
 docker compose -f docker-compose-local.yml logs tests-backend tests-frontend
-docker compose -f docker-compose-local.yml down              # detiene y elimina los contenedores (conserva los datos)
+docker compose -f docker-compose-local.yml --profile mobile --profile desktop --profile checks down   # detiene y elimina los contenedores (conserva los datos)
 docker compose -f docker-compose-local.yml down -v           # además borra el volumen con los datos
 ```
 
-Para ejecutar un solo servicio, por ejemplo las pruebas del backend: `docker compose -f docker-compose-local.yml run --rm tests-backend`.
+Para ejecutar un solo servicio con perfil basta nombrarlo, sin `--profile`, por ejemplo las pruebas del backend: `docker compose -f docker-compose-local.yml run --rm tests-backend`.
+
+### Caché de las imágenes
+
+Los Dockerfiles copian primero solo los manifiestos de dependencias (`.csproj`, `Directory.Packages.props`, `global.json` y `.config/dotnet-tools.json` en el backend; `package.json` de cada workspace y `package-lock.json` en el frontend) y restauran NuGet y npm en esa capa. Al reconstruir después de cambiar solo código fuente, las dependencias no se descargan de nuevo. Al agregar un proyecto `.csproj` o un workspace de npm, hay que agregar su línea `COPY` en el Dockerfile correspondiente. El servicio `desktop` copia el código fuente al final, para que un cambio de código no reinstale los paquetes del sistema ni Rust.
 
 ### Producción
 

@@ -1,8 +1,24 @@
 # Build context: the repository root (see docker/docker-compose-*.yml).
-FROM node:22-bookworm-slim AS base
+FROM node:22-bookworm-slim AS deps
 WORKDIR /app
+# Only the manifests: the npm packages are installed in a layer that is reused until a package.json
+# or the lockfile change. Each workspace of life-frontend (apps/* and packages/*) needs its own line.
+COPY life-frontend/package.json life-frontend/package-lock.json ./
+COPY life-frontend/apps/desktop/package.json apps/desktop/
+COPY life-frontend/apps/mobile/package.json apps/mobile/
+COPY life-frontend/apps/web/package.json apps/web/
+COPY life-frontend/packages/api-client/package.json packages/api-client/
+COPY life-frontend/packages/constants/package.json packages/constants/
+COPY life-frontend/packages/core/package.json packages/core/
+COPY life-frontend/packages/icons/package.json packages/icons/
+COPY life-frontend/packages/theme/package.json packages/theme/
+COPY life-frontend/packages/types/package.json packages/types/
+COPY life-frontend/packages/ui/package.json packages/ui/
+COPY life-frontend/packages/validations/package.json packages/validations/
+RUN --mount=type=cache,target=/root/.npm npm ci
+
+FROM deps AS base
 COPY life-frontend/ ./
-RUN npm ci
 
 FROM base AS web-dev
 EXPOSE 5173
@@ -13,10 +29,12 @@ EXPOSE 8081
 CMD ["npm", "run", "start", "-w", "@life/mobile", "--", "--lan"]
 
 FROM base AS test
+# Types and lint of every workspace first, then the tests. The native desktop window needs a desktop
+# session, so in a container only its TypeScript code is checked.
 # The container shares the CPU with the other services: the slowest UI tests exceed the 20 s default.
-CMD ["npm", "test", "--", "--testTimeout=90000"]
+CMD ["sh", "-c", "npm run typecheck && npm run lint && npm test -- --testTimeout=90000"]
 
-FROM base AS desktop-gui
+FROM deps AS desktop-gui
 # Tauri on Linux: WebKitGTK and the libraries of the project, plus a virtual screen served through noVNC.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -39,12 +57,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY docker/frontend/desktop-gui.sh /usr/local/bin/desktop-gui.sh
 RUN chmod +x /usr/local/bin/desktop-gui.sh
+# The source goes last, so a code change does not reinstall the system packages or Rust.
+COPY life-frontend/ ./
 EXPOSE 6080
 CMD ["desktop-gui.sh"]
-
-FROM base AS desktop-check
-# The native window needs a desktop session: in a container only the TypeScript code is checked.
-CMD ["sh", "-c", "npm run typecheck -w @life/desktop && npm run lint -w @life/desktop"]
 
 FROM base AS web-build
 ARG EXPO_PUBLIC_APP_ENV=production
