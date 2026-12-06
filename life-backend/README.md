@@ -192,8 +192,8 @@ Todo lo de Docker vive en la carpeta `docker/` de la raíz de `modulapp-life`:
 |---|---|
 | `docker/docker-compose-local.yml` | Desarrollo: base de datos, migraciones, API y web por defecto; móvil, escritorio y pruebas con perfiles |
 | `docker/docker-compose-prod.yml` | Producción: base de datos, API y web compilados |
-| `docker/backend/Dockerfile` | Imagen de la API (etapas `build`, `test` y `runtime`) |
-| `docker/frontend/Dockerfile` | Imágenes del frontend (etapas `web-dev`, `mobile-dev`, `test`, `desktop-gui` y `web`) |
+| `docker/backend/Dockerfile` | Imagen de la API (etapas `build`, `test`, `verify` y `runtime`) |
+| `docker/frontend/Dockerfile` | Imágenes del frontend (etapas `web-dev`, `mobile-dev`, `test`, `verify`, `desktop-gui` y `web`) |
 | `docker/web/nginx.conf` | Servidor de la web de producción |
 | `docker/.env.example` | Plantilla de variables (se copia a `docker/.env`, que no se versiona) |
 
@@ -219,6 +219,7 @@ Sin indicar nada, `docker compose up` inicia solo `postgres`, `migrations`, `api
 | `mobile` | `mobile` |
 | `desktop` | `desktop` |
 | `checks` | `tests-backend` y `tests-frontend` |
+| `verify` | `verify-backend` y `verify-frontend` (ver "Verificar antes de subir cambios") |
 
 Los servicios `migrations`, `tests-backend` y `tests-frontend` terminan al acabar; los demás quedan en ejecución. Las migraciones son las de `Persistence/Migrations`, generadas para PostgreSQL: `migrations` las aplica sobre la base vacía y la `api` arranca cuando termina bien. En producción las migraciones no se aplican automáticamente. Las pruebas de integración y de flujos críticos (`API.Tests`, `Infrastructure.Tests`, `Flows.Tests`) no se ejecutan aquí porque necesitan una base de pruebas propia (ver "Entorno de pruebas de integración").
 
@@ -253,6 +254,35 @@ Para ejecutar un solo servicio con perfil basta nombrarlo, sin `--profile`, por 
 ### Caché de las imágenes
 
 Los Dockerfiles copian primero solo los manifiestos de dependencias (`.csproj`, `Directory.Packages.props`, `global.json` y `.config/dotnet-tools.json` en el backend; `package.json` de cada workspace y `package-lock.json` en el frontend) y restauran NuGet y npm en esa capa. Al reconstruir después de cambiar solo código fuente, las dependencias no se descargan de nuevo. Al agregar un proyecto `.csproj` o un workspace de npm, hay que agregar su línea `COPY` en el Dockerfile correspondiente. El servicio `desktop` copia el código fuente al final, para que un cambio de código no reinstale los paquetes del sistema ni Rust.
+
+### Verificar antes de subir cambios
+
+Los servicios `verify-backend` y `verify-frontend` (perfil `verify`) ejecutan en local los mismos pasos que la integración continua. No forman parte del arranque por defecto: solo se inician cuando se piden. Cada uno corre todos sus pasos aunque alguno falle, muestra al final `LISTO PARA SUBIR` (código de salida 0) o `NO SUBIR` con la lista de pasos que fallaron (código de salida distinto de cero), así que sirven también desde un hook previo al push. Los scripts son `docker/backend/verify.sh` y `docker/frontend/verify.sh`.
+
+Desde la carpeta `docker`:
+
+```powershell
+docker compose -f docker-compose-local.yml --profile verify run --rm --build verify-backend    # solo el backend
+docker compose -f docker-compose-local.yml --profile verify run --rm --build verify-frontend   # solo el frontend
+./verify.ps1                                                                                  # ambos, con un veredicto conjunto
+```
+
+| Servicio | Paso | Equivale en la integración continua a |
+|---|---|---|
+| `verify-backend` | Base de pruebas configurada (`ConnectionStrings__Test`) | Verificación del secreto `TEST_DB_PASSWORD` |
+| | `dotnet format --verify-no-changes` | `backend.yml`, job `validate`, "Formato" |
+| | `dotnet build -warnaserror` (compilación completa) | `backend.yml`, job `validate`, "Analizadores" |
+| | `Domain.Tests` y `Application.Tests` | `backend.yml`, job `unit-tests` |
+| | `Support.Tests`, `API.Tests` e `Infrastructure.Tests` | `backend.yml`, job `integration-tests` |
+| | `Flows.Tests` | `backend.yml`, job `critical-flows-tests` |
+| `verify-frontend` | `npm run typecheck` | `frontend.yml`, jobs `build` y `validate` |
+| | `npm run lint` | `frontend.yml`, job `validate` |
+| | `npm run format:check` | `frontend.yml`, job `validate` |
+| | `npm test` (Jest) | `frontend.yml`, job `unit-tests` |
+
+El backend usa el servidor `postgres` del compose con la contraseña de `POSTGRES_PASSWORD` (variable local de `docker/.env`, que no se versiona ni se incluye en la imagen). Cada proyecto de pruebas crea y elimina su base `ModulLife<Proyecto>Test`, así que la base de desarrollo `ModulLifeDev` no se toca. Una prueba omitida cuenta como fallo: sin base de pruebas el resultado no puede quedar en verde. El frontend no necesita base de datos ni servicios en ejecución.
+
+`verify.ps1` construye ambas imágenes (las capas sin cambios se reutilizan), ejecuta las dos verificaciones aunque la primera falle y termina con código distinto de cero si alguna falla. Los servicios `tests-backend` y `tests-frontend` del perfil `checks` se conservan sin cambios. El análisis de cobertura y la publicación de resultados de la integración continua no forman parte de la verificación local.
 
 ### Producción
 

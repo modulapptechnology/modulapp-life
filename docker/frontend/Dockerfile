@@ -34,6 +34,12 @@ FROM base AS test
 # The container shares the CPU with the other services: the slowest UI tests exceed the 20 s default.
 CMD ["sh", "-c", "npm run typecheck && npm run lint && npm test -- --testTimeout=90000"]
 
+FROM base AS verify
+# Pre-push check with the same steps as the CI (typecheck, lint, format and tests); it needs no database.
+COPY docker/frontend/verify.sh /usr/local/bin/verify.sh
+RUN sed -i 's/\r$//' /usr/local/bin/verify.sh && chmod +x /usr/local/bin/verify.sh
+CMD ["verify.sh"]
+
 FROM deps AS desktop-gui
 # Tauri on Linux: WebKitGTK and the libraries of the project, plus a virtual screen served through noVNC.
 RUN apt-get update \

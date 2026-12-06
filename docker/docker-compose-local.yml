@@ -136,6 +136,30 @@ services:
     profiles: ["checks"]
     restart: "no"
 
+  verify-backend:
+    build:
+      context: ..
+      dockerfile: docker/backend/Dockerfile
+      target: verify
+    container_name: life-verify-backend
+    profiles: ["verify"]
+    restart: "no"
+    environment:
+      # Only the server: each test project creates and drops its own ModulLife<Project>Test database.
+      ConnectionStrings__Test: Host=postgres;Port=5432;Username=postgres;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  verify-frontend:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile
+      target: verify
+    container_name: life-verify-frontend
+    profiles: ["verify"]
+    restart: "no"
+
 volumes:
   postgres-data:
   desktop-target:

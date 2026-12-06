@@ -30,6 +30,13 @@ FROM build AS test
 # Unit tests only: the integration and critical-flow tests need the test database server.
 CMD ["sh", "-c", "dotnet test tests/Domain.Tests/Life.Domain.Tests.csproj --configuration Release --no-build && dotnet test tests/Application.Tests/Life.Application.Tests.csproj --configuration Release --no-build"]
 
+FROM build AS verify
+# Pre-push check with the same steps as the CI (format, analyzers and every test project). The integration
+# and critical-flow tests need the test database server in ConnectionStrings__Test.
+COPY docker/backend/verify.sh /usr/local/bin/verify.sh
+RUN sed -i 's/\r$//' /usr/local/bin/verify.sh && chmod +x /usr/local/bin/verify.sh
+CMD ["verify.sh"]
+
 FROM build AS migrations
 # Applies the pending migrations to the database set in ConnectionStrings__Default and exits.
 CMD ["dotnet", "ef", "database", "update", "--project", "Persistence/Life.Persistence.csproj", "--startup-project", "API/Life.API.csproj", "--configuration", "Release", "--no-build"]
