@@ -164,9 +164,10 @@ public class TaskPersistenceTests(MigratedDatabaseFixture database)
         var task = await SaveTaskAsync(context);
         context.TaskRecurrences.Add(new TaskRecurrence { TaskId = task.Id });
         await context.SaveChangesAsync();
-        context.TaskRecurrences.Add(new TaskRecurrence { TaskId = task.Id });
+        await using var other = database.CreateContext();
+        other.TaskRecurrences.Add(new TaskRecurrence { TaskId = task.Id });
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+        await Assert.ThrowsAsync<DbUpdateException>(() => other.SaveChangesAsync());
     }
 
     [RequiresTestDatabaseFact]
