@@ -19,6 +19,7 @@ export type SessionManagerConfig = {
   delivery: RefreshTokenDelivery;
   now?: () => number;
   splashMs?: number;
+  removeUserData?: (userId: string) => Promise<void>;
 };
 
 export type SessionManager = {
@@ -88,6 +89,15 @@ export function createSessionManager(config: SessionManagerConfig): SessionManag
     return false;
   }
 
+  async function clearLocalData(userId: string | undefined): Promise<void> {
+    if (!userId) return;
+    try {
+      await config.removeUserData?.(userId);
+    } catch {
+      console.warn('Local data could not be removed on sign out.');
+    }
+  }
+
   function refresh(): Promise<boolean> {
     if (!refreshing) {
       refreshing = doRefresh().finally(() => {
@@ -132,6 +142,7 @@ export function createSessionManager(config: SessionManagerConfig): SessionManag
     async signOut() {
       const stored = await loadStored();
       await storage.clear();
+      await clearLocalData(store.getState().user?.id);
       store.signOut();
       await client.post(AUTH_ROUTES.logout, {
         body: stored?.refreshToken ? { refreshToken: stored.refreshToken } : undefined,

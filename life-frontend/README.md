@@ -239,10 +239,32 @@ Los tokens de la sesión (acceso y renovación) se guardan con la interfaz comú
 
 - **Al iniciar la app** se llama a `sessionManager.restore()`: reabre la sesión con el token de acceso vigente o, si venció, lo renueva con `POST /api/v1/auth/refresh`. En web no hay tokens en memoria tras recargar, así que renueva con la cookie.
 - **Al autenticarse**, `sessionManager.signIn(credenciales)` llama a `POST /api/v1/auth/login` y guarda los tokens. Las vistas de inicio de sesión usan este método y muestran el resultado.
-- **Al cerrar sesión**, `sessionManager.signOut()` borra los tokens del dispositivo, cierra la sesión y llama a `POST /api/v1/auth/logout` para revocarlos y borrar la cookie.
+- **Al cerrar sesión**, `sessionManager.signOut()` borra los tokens y los datos locales del usuario, cierra la sesión y llama a `POST /api/v1/auth/logout` para revocarlos y borrar la cookie.
 - **Si el servidor rechaza la sesión** (renovación con `401` o `400`), se borran los tokens y `session.expireSession()` pide iniciar sesión de nuevo sin poner a cero `pendingOperations`: los cambios pendientes de sincronizar se conservan. Un fallo de red al renovar no borra los tokens.
 - Los tokens no se escriben en logs ni en `localStorage`. El nombre del usuario sale del claim `email` del token mientras no exista un perfil. Un valor guardado ilegible se descarta.
 - En escritorio, la URL del origen de la app (`tauri://localhost` o `http://tauri.localhost`) debe estar en `Cors:AllowedOrigins` de la API. En Windows el Credential Manager limita cada credencial a unos 1280 caracteres: los tokens actuales caben con margen.
+
+## Persistencia local (modo sin conexión)
+
+Tareas, eventos, entradas, proyectos y bitácoras se guardan en el dispositivo. La interfaz es común (`createLocalDatabase` en `@life/core`) y cada plataforma aporta su implementación:
+
+| Plataforma | Implementación |
+|---|---|
+| Mobile | `expo-sqlite`, base `life.db` (`apps/mobile/src/services/localDatabase/`) |
+| Web y escritorio | IndexedDB, base `life` (`apps/web/src/services/localDatabase/`) |
+
+```ts
+const tasks = localDatabase.repository('tasks', { userId, workspaceId });
+await tasks.save({ id: localDatabase.createId(), ...values });
+const stored = await tasks.list();
+```
+
+- **Aislamiento**: cada repositorio queda fijado a un usuario y un espacio de trabajo; no puede leer los datos de otro.
+- **Ids**: son GUID v4, compatibles con los del servidor. Un id con otro formato se rechaza.
+- **Modelos**: tareas y eventos usan los campos del backend. Entradas y bitácoras no tienen modelo en el servidor y guardan cualquier campo (`LocalDocument`).
+- **Migraciones**: `SQLITE_MIGRATIONS` y `INDEXED_DB_MIGRATIONS` son listas versionadas. Un cambio de esquema se agrega al final; no se edita una migración ya publicada.
+- **Cierre de sesión**: `sessionManager.signOut()` elimina los datos locales del usuario, incluidos los cambios sin sincronizar. Si la sesión expira, se conservan.
+- La sincronización con el servidor y la caché de lecturas no forman parte de esta capa.
 
 ## Pantallas de acceso
 

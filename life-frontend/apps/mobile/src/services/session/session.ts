@@ -1,6 +1,7 @@
 import { createSecureSessionStorage, createSessionServices } from '@life/core';
 import * as SecureStore from 'expo-secure-store';
 import { env } from '../../config/env';
+import { localDatabase } from '../localDatabase/localDatabase';
 import { workspaceStore } from '../workspace/workspaceStore';
 
 const options: SecureStore.SecureStoreOptions = {
@@ -15,6 +16,7 @@ const storage = createSecureSessionStorage({
 
 export const { manager: sessionManager, apiClient } = createSessionServices({
   getWorkspaceId: () => workspaceStore.getState().activeId,
+  removeUserData: localDatabase.clearUser,
   baseUrl: env.apiUrl,
   storage,
   delivery: 'body',

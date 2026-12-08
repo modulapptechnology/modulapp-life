@@ -14,6 +14,7 @@ export type SessionServicesConfig = {
   store?: SessionStore;
   fetchFn?: typeof fetch;
   getWorkspaceId?: () => string | null | undefined;
+  removeUserData?: (userId: string) => Promise<void>;
 };
 
 export type SessionServices = {
@@ -28,6 +29,7 @@ export function createSessionServices(config: SessionServicesConfig): SessionSer
     storage: config.storage,
     store,
     delivery: config.delivery,
+    removeUserData: config.removeUserData,
   });
   const apiClient = createSessionApiClient(config.baseUrl, store, {
     refreshSession: manager.refresh,

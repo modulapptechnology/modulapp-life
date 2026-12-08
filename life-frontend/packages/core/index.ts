@@ -43,3 +43,5 @@ export * from './ttlCache/ttlCache';
 export * from './homeService/homeService';
 export * from './useHomeSummary/useHomeSection';
 export * from './useHomeSummary/useHomeSummary';
+export * from './localDatabase/localDatabase';
+export * from './localDatabase/pendingMigrations';

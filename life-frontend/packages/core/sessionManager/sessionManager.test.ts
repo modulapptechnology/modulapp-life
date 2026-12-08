@@ -27,7 +27,11 @@ const storedTokens: SessionTokens = {
   refreshTokenExpiresAt: '2027-01-06T12:00:00Z',
 };
 
-function setup(delivery: RefreshTokenDelivery = 'body', post?: jest.Mock) {
+function setup(
+  delivery: RefreshTokenDelivery = 'body',
+  post?: jest.Mock,
+  removeUserData = jest.fn().mockResolvedValue(undefined),
+) {
   const success: ApiResult<AuthResponse> = { kind: 'success', status: 200, data: authResponse };
   const postMock = post ?? jest.fn().mockResolvedValue(success);
   const client = { post: postMock } as unknown as ApiClient;
@@ -40,8 +44,9 @@ function setup(delivery: RefreshTokenDelivery = 'body', post?: jest.Mock) {
     delivery,
     now: () => NOW,
     splashMs: 0,
+    removeUserData,
   });
-  return { manager, storage, store, post: postMock };
+  return { manager, storage, store, post: postMock, removeUserData };
 }
 
 describe('createSessionManager', () => {
@@ -155,6 +160,36 @@ describe('createSessionManager', () => {
       post.mock.calls[1][0],
       post.mock.calls[1][1].body,
     ]).toEqual([null, null, AUTH_ROUTES.logout, { refreshToken: 'refresh-2' }]);
+  });
+
+  it('elimina los datos locales del usuario al cerrar sesión', async () => {
+    const { manager, removeUserData } = setup();
+    await manager.signIn({ email: 'ana@life.test', password: 'Abcdefgh12' });
+
+    await manager.signOut();
+
+    expect(removeUserData).toHaveBeenCalledWith('u-1');
+  });
+
+  it('cierra la sesión aunque falle el borrado de los datos locales', async () => {
+    const removeUserData = jest.fn().mockRejectedValue(new Error('disk'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { manager, store } = setup('body', undefined, removeUserData);
+    await manager.signIn({ email: 'ana@life.test', password: 'Abcdefgh12' });
+
+    await manager.signOut();
+
+    expect([store.getState().user, warn.mock.calls.length]).toEqual([null, 1]);
+    warn.mockRestore();
+  });
+
+  it('conserva los datos locales cuando la sesión expira', async () => {
+    const { manager, removeUserData } = setup();
+    await manager.signIn({ email: 'ana@life.test', password: 'Abcdefgh12' });
+
+    await manager.expire();
+
+    expect(removeUserData).not.toHaveBeenCalled();
   });
 
   it('conserva los cambios pendientes cuando el servidor rechaza la sesión', async () => {

@@ -122,3 +122,40 @@ export type HomeProject = {
   name: string;
   status: string;
 };
+
+export type LocalCollection = 'tasks' | 'events' | 'entries' | 'projects' | 'logs';
+
+export type LocalRecord = {
+  id: string;
+  updatedAt: string;
+};
+
+export type LocalTask = LocalRecord & {
+  title: string;
+  description: string | null;
+  status: string;
+  priority: string;
+  plannedAt: string | null;
+  dueAt: string | null;
+  assigneeId: string | null;
+  parentTaskId: string | null;
+};
+
+export type LocalEvent = LocalRecord & {
+  title: string;
+  description: string | null;
+  startAt: string;
+  endAt: string;
+  isAllDay: boolean;
+  timeZone: string;
+};
+
+export type LocalDocument = LocalRecord & Record<string, unknown>;
+
+export type LocalRecordMap = {
+  tasks: LocalTask;
+  events: LocalEvent;
+  entries: LocalDocument;
+  projects: LocalRecord & HomeProject;
+  logs: LocalDocument;
+};
