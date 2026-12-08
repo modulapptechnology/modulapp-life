@@ -1,0 +1,17 @@
+x-local-repository: &local-repository
+  BACKUP_REPOSITORY_TYPE: posix
+  BACKUP_CIPHER_PASS: ${BACKUP_CIPHER_PASS:-local-trial-only}
+
+services:
+  postgres:
+    environment: *local-repository
+    volumes:
+      - backup-repository:/var/lib/pgbackrest
+
+  backup:
+    environment: *local-repository
+    volumes:
+      - backup-repository:/var/lib/pgbackrest
+
+volumes:
+  backup-repository:

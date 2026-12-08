@@ -3,21 +3,70 @@ name: life-prod
 # Production: the database, the API and the web app, built from the repository.
 # Run from this folder: docker compose -f docker-compose-prod.yml up -d --build
 
+jx-backup-repository: &backup-repository
+  BACKUP_REPOSITORY_TYPE: s3
+  BACKUP_R2_ENDPOINT: ${BACKUP_R2_ENDPOINT:-}
+  BACKUP_R2_BUCKET: ${BACKUP_R2_BUCKET:-}
+  BACKUP_R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:-}
+  BACKUP_R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:-}
+  BACKUP_CIPHER_PASS: ${BACKUP_CIPHER_PASS:-}
+  BACKUP_RETENTION_DAILY: ${BACKUP_RETENTION_DAILY:-7}
+
 services:
   postgres:
-    image: postgres:16
+    build:
+      context: ./postgres
+    image: life-postgres-backup:16
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=pgbackrest --stanza=life archive-push %p
+      - -c
+      - archive_timeout=${BACKUP_ARCHIVE_TIMEOUT_SECONDS:-300}
     environment:
+      <<: *backup-repository
       POSTGRES_DB: ModulLifeProd
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+      POSTGRES_INITDB_ARGS: --data-checksums
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - postgres-socket:/var/run/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d ModulLifeProd"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 10s
+
+  backup:
+    image: life-postgres-backup:16
+    pull_policy: never
+    restart: unless-stopped
+    user: postgres
+    entrypoint: ["run-backups.sh"]
+    environment:
+      <<: *backup-repository
+      BACKUP_TIME: ${BACKUP_TIME:-03:00}
+      BACKUP_RETENTION_WEEKLY: ${BACKUP_RETENTION_WEEKLY:-4}
+      BACKUP_ARCHIVE_CHECK_SECONDS: ${BACKUP_ARCHIVE_CHECK_SECONDS:-300}
+      BACKUP_ALERT_REPEAT_SECONDS: ${BACKUP_ALERT_REPEAT_SECONDS:-3600}
+      BACKUP_TELEGRAM_BOT_TOKEN: ${BACKUP_TELEGRAM_BOT_TOKEN:-}
+      BACKUP_TELEGRAM_CHAT_ID: ${BACKUP_TELEGRAM_CHAT_ID:-}
+      BACKUP_SMTP_URL: ${BACKUP_SMTP_URL:-smtp://smtp.gmail.com:587}
+      BACKUP_SMTP_USERNAME: ${BACKUP_SMTP_USERNAME:-}
+      BACKUP_SMTP_PASSWORD: ${BACKUP_SMTP_PASSWORD:-}
+      BACKUP_EMAIL_FROM: ${BACKUP_EMAIL_FROM:-}
+      BACKUP_EMAIL_TO: ${BACKUP_EMAIL_TO:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data:ro
+      - postgres-socket:/var/run/postgresql
+      - backup-history:/var/lib/life-backup
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   api:
     build:
@@ -55,3 +104,5 @@ services:
 
 volumes:
   postgres-data:
+  postgres-socket:
+  backup-history:

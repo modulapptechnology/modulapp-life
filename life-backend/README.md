@@ -191,7 +191,9 @@ Todo lo de Docker vive en la carpeta `docker/` de la raíz de `modulapp-life`:
 | Archivo | Para qué |
 |---|---|
 | `docker/docker-compose-local.yml` | Desarrollo: base de datos, migraciones, API y web por defecto; móvil, escritorio y pruebas con perfiles |
-| `docker/docker-compose-prod.yml` | Producción: base de datos, API y web compilados |
+| `docker/docker-compose-prod.yml` | Producción: base de datos con sus copias de seguridad, API y web compilados |
+| `docker/docker-compose-backup-local.yml` | Ensayo local de las copias, sin R2 |
+| `docker/postgres/` | PostgreSQL con pgBackRest, scripts de las copias y sus pruebas |
 | `docker/backend/Dockerfile` | Imagen de la API (etapas `build`, `test`, `verify` y `runtime`) |
 | `docker/frontend/Dockerfile` | Imágenes del frontend (etapas `web-dev`, `mobile-dev`, `test`, `verify`, `desktop-gui` y `web`) |
 | `docker/web/nginx.conf` | Servidor de la web de producción |
@@ -286,10 +288,63 @@ El backend usa el servidor `postgres` del compose con la contraseña de `POSTGRE
 
 ### Producción
 
-`docker-compose-prod.yml` levanta `postgres` (sin puerto publicado), `api` y `web` (nginx), con `restart: unless-stopped`. Además de las variables locales necesita `WEB_PUBLIC_URL` (origen permitido por CORS) y `API_PUBLIC_URL` (se incrusta en la web al compilarla); `EMAIL_PROVIDER`, `API_PORT` y `WEB_PORT` son opcionales. La app móvil y la de escritorio no se despliegan como contenedores: se distribuyen como aplicaciones.
+`docker-compose-prod.yml` levanta `postgres` (sin puerto publicado), `backup` (ver "Copias de seguridad"), `api` y `web` (nginx), con `restart: unless-stopped`. Además de las variables locales necesita `WEB_PUBLIC_URL` (origen permitido por CORS) y `API_PUBLIC_URL` (se incrusta en la web al compilarla); `EMAIL_PROVIDER`, `API_PORT` y `WEB_PORT` son opcionales. La app móvil y la de escritorio no se despliegan como contenedores: se distribuyen como aplicaciones.
 
 ```powershell
 docker compose -f docker-compose-prod.yml up -d --build
+```
+
+### Copias de seguridad
+
+En producción, `postgres` y `backup` usan la misma imagen (`docker/postgres/`, PostgreSQL 16 con pgBackRest). `postgres` archiva el WAL de forma continua y `backup` toma, verifica y depura las copias. El repositorio es un bucket privado de Cloudflare R2 y todo sale del servidor cifrado (AES-256). La restauración no forma parte de esta configuración.
+
+| Qué | Cómo |
+|---|---|
+| Copia completa | Una al día desde `BACKUP_TIME` (UTC, `03:00` por defecto). Si el repositorio no tiene ninguna, se toma una al arrancar |
+| WAL | Cada segmento se archiva al completarse; con poca actividad se fuerza cada `BACKUP_ARCHIVE_TIMEOUT_SECONDS` (300) |
+| Verificación | Después de cada copia: `pgbackrest verify` del conjunto y revisión de los errores de suma de verificación de páginas |
+| Retención | Las `BACKUP_RETENTION_DAILY` (7) diarias más recientes y, de las anteriores, la última de cada una de `BACKUP_RETENTION_WEEKLY` (4) semanas. Solo se depura después de una copia verificada |
+| Punto en el tiempo | Disponible sobre el periodo de las copias diarias; de una semanal solo se puede recuperar su propio momento |
+| Avisos | Fallo de la copia o su transferencia, de la verificación, de la retención, del archivado de WAL o de la configuración: Telegram y, si falla, correo. Los fallos continuos se repiten cada `BACKUP_ALERT_REPEAT_SECONDS` (3600) |
+| Registro | Salida de `docker compose logs backup` y el archivo `/var/lib/life-backup/history.log` (volumen `backup-history`) |
+
+Antes del primer despliegue:
+
+1. Crear en R2 un bucket privado exclusivo para las copias y una credencial limitada a ese bucket. `BACKUP_R2_ENDPOINT` va sin `https://` (`<account-id>.r2.cloudflarestorage.com`).
+2. Crear el bot de Telegram del equipo y obtener el identificador del chat.
+3. Completar las variables `BACKUP_*` de `docker/.env.example` en el servidor. Ninguna se versiona.
+4. Guardar `BACKUP_CIPHER_PASS` fuera del servidor y separada de las copias: sin ella no se pueden restaurar.
+
+Las copias se conectan con el rol `life_backup`, sin contraseña (solo entra por el socket local) y sin permisos sobre las tablas; el proceso lee los archivos de la base en modo de solo lectura. Se crea solo al inicializar el volumen. En una base que ya existe se crea a mano, desde `docker/`:
+
+```powershell
+Get-Content postgres/create-backup-user.sql | docker compose -f docker-compose-prod.yml exec -T postgres psql -U postgres -d ModulLifeProd -v ON_ERROR_STOP=1
+```
+
+Las sumas de verificación de páginas también se activan solo al crear el volumen; en una base existente se habilitan con `pg_checksums` y la base detenida.
+
+Si falta la configuración o el archivado falla, la base sigue funcionando y el WAL se acumula en su disco: el aviso se debe atender antes de que se llene.
+
+#### Ensayar las copias en local
+
+`docker-compose-backup-local.yml` cambia R2 por un volumen de Docker, con un proyecto aparte para no tocar los datos locales. No sirve para producción: las copias quedarían en el mismo servidor. Como parte del compose de producción, exige `WEB_PUBLIC_URL` y `API_PUBLIC_URL` en `docker/.env` aunque no se levanten `api` ni `web` (para el ensayo sirve cualquier URL local). Desde `docker/`:
+
+```powershell
+docker compose -p life-backup-test -f docker-compose-prod.yml -f docker-compose-backup-local.yml up -d --build postgres backup
+```
+
+```powershell
+docker compose -p life-backup-test -f docker-compose-prod.yml -f docker-compose-backup-local.yml logs backup
+```
+
+```powershell
+docker compose -p life-backup-test -f docker-compose-prod.yml -f docker-compose-backup-local.yml down -v
+```
+
+Las pruebas de la retención, el horario, la verificación y los avisos se ejecutan así:
+
+```powershell
+docker run --rm -v "${PWD}/postgres:/work:ro" postgres:16 bash /work/tests/backup-lib.test.sh
 ```
 
 ### Apuntar la API local a la base del contenedor
