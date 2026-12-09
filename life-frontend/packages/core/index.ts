@@ -45,3 +45,4 @@ export * from './useHomeSummary/useHomeSection';
 export * from './useHomeSummary/useHomeSummary';
 export * from './localDatabase/localDatabase';
 export * from './localDatabase/pendingMigrations';
+export * from './syncQueue/syncQueue';

@@ -17,6 +17,7 @@ import { router, Stack, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connectivityMonitor } from '../services/connectivity/connectivity';
 import { sessionManager } from '../services/session/session';
+import { syncQueue } from '../services/syncQueue/syncQueue';
 import { translationStore } from '../services/translation/translationStore';
 import { workspaceStore } from '../services/workspace/workspaceStore';
 export const unstable_settings = {
@@ -67,6 +68,8 @@ export default function RootLayout() {
   }, [user, restoring, entering, pathname]);
 
   useEffect(() => connectivityMonitor.start(), []);
+
+  useEffect(() => syncQueue.start(), []);
 
   if (!fontsLoaded || restoring || !translationsReady) return null;
 

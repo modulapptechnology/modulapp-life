@@ -266,6 +266,32 @@ const stored = await tasks.list();
 - **Cierre de sesión**: `sessionManager.signOut()` elimina los datos locales del usuario, incluidos los cambios sin sincronizar. Si la sesión expira, se conservan.
 - La sincronización con el servidor y la caché de lecturas no forman parte de esta capa.
 
+## Cola de operaciones pendientes
+
+Los cambios hechos sin conexión se registran con `createSyncQueue` (`@life/core`), que cada app crea en `services/syncQueue/`. La cola se guarda en la base local (colección `syncOperations`), así que sobrevive al cierre y reinicio de la app. El envío al servidor no forma parte de ella.
+
+```ts
+await syncQueue.enqueue(
+  { userId, workspaceId },
+  { entityType: 'task', entityId: task.id, kind: 'Update', payload: { title }, baseVersion },
+);
+```
+
+- **Operación** (`PendingOperation`): su `id` es el `operationId` (GUID) que garantiza la idempotencia; además lleva `sequence` (orden), `status`, espacio, tipo e id del registro, `kind` (`Create`, `Update` o `Delete`), `payload` y `baseVersion` (el `rowVersion` del registro de origen; `null` en un registro nuevo).
+- **Compactación**: solo sobre operaciones `pending` del mismo registro.
+
+| En cola | Cambio nuevo | Resultado |
+|---|---|---|
+| `Create` | `Update` | `Create` con los campos combinados, en su posición |
+| `Update` | `Update` | `Update` con los campos combinados, en su posición y con la `baseVersion` original |
+| `Create` | `Delete` | Nada: el servidor nunca conoció el registro |
+| `Update` | `Delete` | `Delete` al final de la cola |
+
+- **Dependencias**: una edición que apunta a un registro creado después en la cola no se compacta, para que se envíe después de esa creación.
+- **Estado**: `pending` (nunca enviada), `sending` o `failed`, que se cambian con `setStatus`. Una operación enviada no vuelve a `pending` ni se compacta, porque el servidor puede tener guardado su `operationId`. Las confirmadas se quitan con `remove`.
+- **Contador**: `syncQueue.start()` y cada cambio de la cola actualizan `pendingOperations` en la sesión, que alimenta el indicador de conexión y la confirmación al cerrar sesión.
+- **Cierre de sesión**: la cola se elimina con los datos locales del usuario. Si la sesión expira, se conserva.
+
 ## Pantallas de acceso
 
 Registro, inicio de sesión, recuperación de acceso, nueva contraseña y confirmación del correo, en mobile (`apps/mobile/src/app/`) y web y escritorio (`apps/web/src/pages/`). Todas se arman con `ModulAuthForm` y la lógica común vive en `@life/core`:

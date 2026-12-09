@@ -123,7 +123,8 @@ export type HomeProject = {
   status: string;
 };
 
-export type LocalCollection = 'tasks' | 'events' | 'entries' | 'projects' | 'logs';
+export type LocalCollection =
+  'tasks' | 'events' | 'entries' | 'projects' | 'logs' | 'syncOperations';
 
 export type LocalRecord = {
   id: string;
@@ -152,10 +153,32 @@ export type LocalEvent = LocalRecord & {
 
 export type LocalDocument = LocalRecord & Record<string, unknown>;
 
+export type SyncOperationKind = 'Create' | 'Update' | 'Delete';
+
+export type SyncOperationStatus = 'pending' | 'sending' | 'failed';
+
+export type SyncChange = {
+  entityType: string;
+  entityId: string;
+  baseVersion: string | null;
+} & ({ kind: 'Create' | 'Update'; payload: Record<string, unknown> } | { kind: 'Delete' });
+
+export type PendingOperation = LocalRecord & {
+  workspaceId: string;
+  sequence: number;
+  status: SyncOperationStatus;
+  entityType: string;
+  entityId: string;
+  kind: SyncOperationKind;
+  payload: Record<string, unknown> | null;
+  baseVersion: string | null;
+};
+
 export type LocalRecordMap = {
   tasks: LocalTask;
   events: LocalEvent;
   entries: LocalDocument;
   projects: LocalRecord & HomeProject;
   logs: LocalDocument;
+  syncOperations: PendingOperation;
 };
